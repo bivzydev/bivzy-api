@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Bivzy.Api.Data.Migrations;
+namespace Bivzy.Api.Features.Invoices.Data.Migrations;
 
 /// <inheritdoc />
 public partial class _20261216103207_InitialCreate : Migration

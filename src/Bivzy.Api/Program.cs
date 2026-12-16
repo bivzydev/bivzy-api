@@ -1,6 +1,6 @@
-using Bivzy.Api.Data;
-using Bivzy.Api.Endpoints;
-using Bivzy.Api.Services;
+using Bivzy.Api.Features.Invoices.Data;
+using Bivzy.Api.Features.Invoices.Endpoints;
+using Bivzy.Api.Features.Invoices.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 

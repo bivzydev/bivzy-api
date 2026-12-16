@@ -1,4 +1,4 @@
-namespace Bivzy.Api.Contracts;
+namespace Bivzy.Api.Features.Invoices.Contracts;
 
 /// <summary>Invoice data returned by the API, including calculated tax totals.</summary>
 public sealed record InvoiceResponse(

@@ -1,8 +1,8 @@
-using Bivzy.Api.Contracts;
-using Bivzy.Api.Services;
+using Bivzy.Api.Features.Invoices.Contracts;
+using Bivzy.Api.Features.Invoices.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 
-namespace Bivzy.Api.Endpoints;
+namespace Bivzy.Api.Features.Invoices.Endpoints;
 
 public static class InvoiceEndpoints
 {

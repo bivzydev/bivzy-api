@@ -1,9 +1,9 @@
-using Bivzy.Api.Contracts;
-using Bivzy.Api.Data;
-using Bivzy.Api.Models;
+using Bivzy.Api.Features.Invoices.Contracts;
+using Bivzy.Api.Features.Invoices.Data;
+using Bivzy.Api.Features.Invoices.Models;
 using Microsoft.EntityFrameworkCore;
 
-namespace Bivzy.Api.Services;
+namespace Bivzy.Api.Features.Invoices.Services;
 
 public sealed class InvoiceService(InvoiceDbContext dbContext) : IInvoiceService
 {

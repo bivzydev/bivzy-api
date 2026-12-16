@@ -1,0 +1,17 @@
+# Build output
+**/bin/
+**/obj/
+
+# Local database
+**/App_Data/*.db
+**/App_Data/*.db-shm
+**/App_Data/*.db-wal
+**/App_Data/*.db-journal
+
+# Test output
+**/TestResults/
+
+# Visual Studio
+.vs/
+*.user
+*.suo

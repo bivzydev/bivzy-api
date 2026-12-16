@@ -1,4 +1,4 @@
-namespace Bivzy.Api.Models;
+namespace Bivzy.Api.Features.Invoices.Models;
 
 public sealed class InvoiceItem
 {

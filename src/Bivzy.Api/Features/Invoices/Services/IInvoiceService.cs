@@ -1,6 +1,6 @@
-using Bivzy.Api.Contracts;
+using Bivzy.Api.Features.Invoices.Contracts;
 
-namespace Bivzy.Api.Services;
+namespace Bivzy.Api.Features.Invoices.Services;
 
 public interface IInvoiceService
 {

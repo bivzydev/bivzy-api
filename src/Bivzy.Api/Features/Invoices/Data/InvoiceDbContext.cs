@@ -1,7 +1,7 @@
-using Bivzy.Api.Models;
+using Bivzy.Api.Features.Invoices.Models;
 using Microsoft.EntityFrameworkCore;
 
-namespace Bivzy.Api.Data;
+namespace Bivzy.Api.Features.Invoices.Data;
 
 public sealed class InvoiceDbContext(DbContextOptions<InvoiceDbContext> options) : DbContext(options)
 {
