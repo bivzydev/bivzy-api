@@ -1,18 +1,12 @@
 namespace Bivzy.Api.Features.Invoices.Contracts;
 
-/// <summary>Invoice data returned by the API, including calculated tax totals.</summary>
+/// <summary>Invoice data returned by the API, including server-calculated totals.</summary>
 public sealed record InvoiceResponse(
     Guid Id,
     string InvoiceNumber,
     DateOnly InvoiceDate,
-    string SellerName,
-    string? SellerGstin,
-    string SellerAddress,
-    string SellerState,
-    string BuyerName,
-    string? BuyerGstin,
-    string BuyerAddress,
-    string BuyerState,
+    InvoicePartyResponse Seller,
+    InvoicePartyResponse Buyer,
     string? Notes,
     IReadOnlyList<InvoiceItemResponse> Items,
     decimal SubTotal,
@@ -20,7 +14,22 @@ public sealed record InvoiceResponse(
     decimal Cgst,
     decimal Sgst,
     decimal Igst,
-    decimal GrandTotal,
+    decimal TotalAmount,
+    DateTimeOffset CreatedAt);
+
+/// <summary>Seller or buyer details returned with an invoice.</summary>
+public sealed record InvoicePartyResponse(
+    string Name,
+    string? Gstin,
+    string Address,
+    string State);
+
+/// <summary>Compact invoice data returned by the history endpoint.</summary>
+public sealed record InvoiceSummaryResponse(
+    Guid Id,
+    string InvoiceNumber,
+    DateOnly InvoiceDate,
+    decimal TotalAmount,
     DateTimeOffset CreatedAt);
 
 /// <summary>An invoice line item returned by the API.</summary>
@@ -28,7 +37,7 @@ public sealed record InvoiceItemResponse(
     int LineNumber,
     string Description,
     string? Hsn,
-    decimal Quantity,
+    decimal Qty,
     decimal Rate,
     decimal GstRate,
     decimal Amount);

@@ -10,35 +10,35 @@ public sealed record CreateInvoiceRequest
 
     public required DateOnly InvoiceDate { get; init; }
 
-    [Required, MaxLength(200)]
-    public required string SellerName { get; init; }
+    [Required]
+    public required InvoicePartyRequest Seller { get; init; }
 
-    [MaxLength(15)]
-    public string? SellerGstin { get; init; }
-
-    [Required, MaxLength(1000)]
-    public required string SellerAddress { get; init; }
-
-    [Required, MaxLength(100)]
-    public required string SellerState { get; init; }
-
-    [Required, MaxLength(200)]
-    public required string BuyerName { get; init; }
-
-    [MaxLength(15)]
-    public string? BuyerGstin { get; init; }
-
-    [Required, MaxLength(1000)]
-    public required string BuyerAddress { get; init; }
-
-    [Required, MaxLength(100)]
-    public required string BuyerState { get; init; }
+    [Required]
+    public required InvoicePartyRequest Buyer { get; init; }
 
     [MaxLength(2000)]
     public string? Notes { get; init; }
 
     [Required, MinLength(1), MaxLength(200)]
     public required List<CreateInvoiceItemRequest> Items { get; init; }
+
+    public decimal? TotalAmount { get; init; }
+}
+
+/// <summary>Seller or buyer details attached to an invoice.</summary>
+public sealed record InvoicePartyRequest
+{
+    [Required, MaxLength(200)]
+    public required string Name { get; init; }
+
+    [MaxLength(15)]
+    public string? Gstin { get; init; }
+
+    [Required, MaxLength(1000)]
+    public required string Address { get; init; }
+
+    [Required, MaxLength(100)]
+    public required string State { get; init; }
 }
 
 /// <summary>Request data for one invoice line item.</summary>
@@ -51,7 +51,7 @@ public sealed record CreateInvoiceItemRequest
     public string? Hsn { get; init; }
 
     [Range(typeof(decimal), "0.001", "1000000")]
-    public decimal Quantity { get; init; }
+    public decimal Qty { get; init; }
 
     [Range(typeof(decimal), "0", "999999999")]
     public decimal Rate { get; init; }

@@ -1,6 +1,14 @@
 using Bivzy.Api.Features.Invoices.Data;
 using Bivzy.Api.Features.Invoices.Endpoints;
+using Bivzy.Api.Features.Invoices.Models;
 using Bivzy.Api.Features.Invoices.Services;
+using Bivzy.Api.Features.Webhooks;
+using Bivzy.Api.Features.Webhooks.Data;
+using Bivzy.Api.Features.Webhooks.Endpoints;
+using Bivzy.Api.Features.Webhooks.Models;
+using Bivzy.Api.Features.Webhooks.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,14 +17,37 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenApi();
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
-if (builder.Environment.IsDevelopment())
-{
-    builder.Services.AddCors(options =>
-        options.AddPolicy("InvoiceClient", policy =>
-            policy.WithOrigins("http://localhost:4200")
-                .AllowAnyHeader()
-                .AllowAnyMethod()));
-}
+builder.Services.AddCors(options =>
+    options.AddPolicy("BivzyClients", policy =>
+        policy.WithOrigins("https://hooks.bivzy.com", "https://invoice.bivzy.com", "http://localhost:4200")
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials()));
+
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<WebhookStore>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IWebhookCaptureService, WebhookCaptureService>();
+builder.Services.AddScoped<IHookAuthenticationService, HookAuthenticationService>();
+builder.Services.AddScoped<HookAccessService>();
+builder.Services.AddScoped<IPasswordHasher<HookUser>, PasswordHasher<HookUser>>();
+builder.Services.AddScoped<IInvoiceAuthenticationService, InvoiceAuthenticationService>();
+builder.Services.AddScoped<IPasswordHasher<InvoiceUser>, PasswordHasher<InvoiceUser>>();
+builder.Services.AddHostedService<WebhookCleanupService>();
+builder.Services.AddHttpClient(nameof(RazorpayBillingService));
+builder.Services.Configure<RazorpayOptions>(builder.Configuration.GetSection("Razorpay"));
+builder.Services.AddScoped<RazorpayBillingService>();
+builder.Services.AddAuthentication("HookBearer")
+    .AddScheme<AuthenticationSchemeOptions, HookAuthenticationHandler>("HookBearer", _ => { })
+    .AddScheme<AuthenticationSchemeOptions, InvoiceCookieAuthenticationHandler>(
+        InvoiceCookieAuthenticationHandler.SchemeName,
+        _ => { });
+builder.Services.AddAuthorization(options =>
+    options.AddPolicy(
+        InvoiceCookieAuthenticationHandler.PolicyName,
+        policy => policy
+            .AddAuthenticationSchemes(InvoiceCookieAuthenticationHandler.SchemeName)
+            .RequireAuthenticatedUser()));
 
 var connectionString = builder.Configuration.GetConnectionString("Invoices")
     ?? throw new InvalidOperationException("The Invoices connection string is not configured.");
@@ -36,15 +67,52 @@ builder.Services.AddDbContext<InvoiceDbContext>(options =>
     options.UseSqlite(sqliteConnection.ToString()));
 builder.Services.AddScoped<IInvoiceService, InvoiceService>();
 
+var hooksConnectionString = builder.Configuration.GetConnectionString("Hooks");
+if (string.IsNullOrWhiteSpace(hooksConnectionString))
+{
+    if (!builder.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException(
+            "The Hooks PostgreSQL connection string is required in non-development environments.");
+    }
+
+    hooksConnectionString = "Data Source=App_Data/hooks.db";
+}
+
+var hooksUsesSqlite = builder.Environment.IsDevelopment() &&
+    hooksConnectionString.StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase);
+if (hooksUsesSqlite)
+{
+    var hooksSqlite = new SqliteConnectionStringBuilder(hooksConnectionString);
+    if (!Path.IsPathRooted(hooksSqlite.DataSource))
+    {
+        hooksSqlite.DataSource = Path.Combine(builder.Environment.ContentRootPath, hooksSqlite.DataSource);
+    }
+
+    var hooksDirectory = Path.GetDirectoryName(hooksSqlite.DataSource);
+    if (!string.IsNullOrEmpty(hooksDirectory))
+    {
+        Directory.CreateDirectory(hooksDirectory);
+    }
+
+    builder.Services.AddDbContext<HooksDbContext>(options => options.UseSqlite(hooksSqlite.ToString()));
+}
+else
+{
+    builder.Services.AddDbContext<HooksDbContext>(options => options.UseNpgsql(hooksConnectionString));
+}
+
 var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseHttpsRedirection();
+app.UseCors("BivzyClients");
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
-    app.UseCors("InvoiceClient");
     app.MapOpenApi();
 }
 
@@ -52,8 +120,22 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<InvoiceDbContext>();
     await dbContext.Database.MigrateAsync();
+    var hooksDbContext = scope.ServiceProvider.GetRequiredService<HooksDbContext>();
+    if (hooksUsesSqlite)
+    {
+        await hooksDbContext.Database.EnsureCreatedAsync();
+    }
+    else
+    {
+        await hooksDbContext.Database.MigrateAsync();
+    }
 }
 
 app.MapInvoiceEndpoints();
+app.MapInvoiceAccountEndpoints();
+app.MapSellerProfileEndpoints();
+app.MapWebhookEndpoints();
+app.MapHookAccountEndpoints();
+app.MapHub<WebhookHub>("/hubs/webhooks");
 
 app.Run();

@@ -4,6 +4,8 @@ public sealed class Invoice
 {
     public Guid Id { get; set; }
 
+    public Guid TenantId { get; set; }
+
     public string InvoiceNumber { get; set; } = string.Empty;
 
     public DateOnly InvoiceDate { get; set; }

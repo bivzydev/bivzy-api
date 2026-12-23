@@ -1,9 +1,229 @@
-﻿namespace Bivzy.Api.Tests;
+﻿using Bivzy.Api.Features.Webhooks.Models;
+using Bivzy.Api.Features.Webhooks.Services;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Bivzy.Api.Features.Webhooks.Contracts;
+using Bivzy.Api.Features.Webhooks.Data;
+using Bivzy.Api.Features.Webhooks.Endpoints;
 
-public class UnitTest1
+namespace Bivzy.Api.Tests;
+
+public class WebhookStoreTests
 {
     [Fact]
-    public void Test1()
+    public void StoreCapsEventsAtFiftyPerHook()
     {
+        var store = new WebhookStore();
+
+        for (var index = 0; index < 55; index++)
+        {
+            store.Add(CreateEvent(index));
+        }
+
+        Assert.Equal(50, store.Get("hook-a").Count);
+        Assert.Equal("event-54", store.Get("hook-a")[0].Body);
+        Assert.Equal("event-5", store.Get("hook-a")[49].Body);
+    }
+
+    [Fact]
+    public void ClearRemovesOnlyTheRequestedHook()
+    {
+        var store = new WebhookStore();
+        store.Add(CreateEvent(1));
+        store.Add(CreateEvent(2, "hook-b"));
+
+        store.Clear("hook-a");
+
+        Assert.Empty(store.Get("hook-a"));
+        Assert.Single(store.Get("hook-b"));
+    }
+
+    [Fact]
+    public void RemoveExpiredEvictsInactiveHooksButKeepsRecentOnes()
+    {
+        var store = new WebhookStore();
+        var now = DateTimeOffset.UtcNow;
+        store.Add(CreateEvent(1, "old", now.AddHours(-25)));
+        store.Add(CreateEvent(2, "recent", now.AddHours(-23)));
+
+        Assert.Equal(1, store.RemoveExpired(now.AddHours(-24)));
+        Assert.Empty(store.Get("old"));
+        Assert.Single(store.Get("recent"));
+    }
+
+    [Fact]
+    public void ConcurrentWritesStillRespectFiftyEventLimit()
+    {
+        var store = new WebhookStore();
+        Parallel.For(0, 500, index => store.Add(CreateEvent(index)));
+
+        Assert.Equal(50, store.Get("hook-a").Count);
+    }
+
+    [Fact]
+    public async Task RequestBodyReaderAcceptsLimitAndRejectsOneByteOver()
+    {
+        var exactLimit = await LimitedRequestBodyReader.ReadAsync(new MemoryStream([1, 2, 3]), 3, default);
+        var overLimit = await LimitedRequestBodyReader.ReadAsync(new MemoryStream([1, 2, 3, 4]), 3, default);
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, exactLimit);
+        Assert.Null(overLimit);
+    }
+
+    [Fact]
+    public async Task RegistrationCreatesTeamAndStoresOnlyTokenHash()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<HooksDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new HooksDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync();
+        var service = new HookAuthenticationService(
+            dbContext,
+            new PasswordHasher<HookUser>(),
+            TimeProvider.System);
+
+        var result = await service.RegisterAsync(new RegisterHookUserRequest
+        {
+            Email = "dev@example.com",
+            Password = "a-long-test-password",
+            DisplayName = "Dev",
+            TeamName = "Example"
+        }, default);
+
+        Assert.NotNull(result);
+        Assert.Equal("Owner", result.Role);
+        Assert.NotEqual(result.AccessToken, await dbContext.Sessions.Select(item => item.TokenHash).SingleAsync());
+        Assert.Equal(1, await dbContext.TeamMembers.CountAsync());
+        var signedIn = await service.SignInAsync(new SignInHookUserRequest
+        {
+            Email = "DEV@example.com",
+            Password = "a-long-test-password"
+        }, default);
+        Assert.NotNull(signedIn);
+        Assert.Equal(result.UserId, signedIn.UserId);
+        Assert.Null(await service.RegisterAsync(new RegisterHookUserRequest
+        {
+            Email = "DEV@example.com",
+            Password = "a-long-test-password",
+            DisplayName = "Dev",
+            TeamName = "Duplicate"
+        }, default));
+    }
+
+    [Fact]
+    public async Task ManagedHookEventsPersistAndExpireAfterThirtyDays()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<HooksDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new HooksDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync();
+        var team = new HookTeam
+        {
+            Id = Guid.NewGuid(),
+            Name = "Pro team",
+            OwnerUserId = Guid.NewGuid(),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        var hook = new ManagedHook
+        {
+            Id = Guid.NewGuid(),
+            TeamId = team.Id,
+            CreatedByUserId = team.OwnerUserId,
+            Slug = "permanent-hook",
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        dbContext.Teams.Add(team);
+        dbContext.Hooks.Add(hook);
+        await dbContext.SaveChangesAsync();
+
+        var freeStore = new WebhookStore();
+        var service = new WebhookCaptureService(dbContext, freeStore);
+        var eventTime = DateTimeOffset.UtcNow.AddDays(-31);
+        var webhookEvent = CreateEvent(1, "permanent-hook", eventTime);
+        await service.CaptureAsync(webhookEvent, default);
+
+        var events = await service.GetEventsAsync("permanent-hook", 0, 50, null, default);
+        Assert.Single(events);
+        Assert.Equal(webhookEvent.BodyBase64, events[0].BodyBase64);
+        Assert.Empty(freeStore.Get("permanent-hook"));
+        Assert.Equal(1, await service.RemoveExpiredPersistentEventsAsync(DateTimeOffset.UtcNow.AddDays(-30), default));
+        Assert.Empty(await service.GetEventsAsync("permanent-hook", 0, 50, null, default));
+    }
+
+    [Fact]
+    public async Task ProAccessRequiresAnActiveOrUnexpiredSubscription()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<HooksDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new HooksDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync();
+        var teamId = Guid.NewGuid();
+        dbContext.Teams.Add(new HookTeam
+        {
+            Id = teamId,
+            Name = "Pro team",
+            OwnerUserId = Guid.NewGuid(),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        dbContext.Subscriptions.Add(new HookSubscription
+        {
+            Id = Guid.NewGuid(),
+            TeamId = teamId,
+            ProviderSubscriptionId = "sub_123",
+            Status = "cancelled",
+            CurrentPeriodEndsAt = DateTimeOffset.UtcNow.AddDays(1),
+            UpdatedAt = DateTimeOffset.UtcNow
+        });
+        await dbContext.SaveChangesAsync();
+        var access = new HookAccessService(dbContext, TimeProvider.System);
+
+        Assert.True(await access.HasActiveProAsync(teamId, default));
+        var subscription = await dbContext.Subscriptions.SingleAsync();
+        subscription.CurrentPeriodEndsAt = DateTimeOffset.UtcNow.AddDays(-1);
+        await dbContext.SaveChangesAsync();
+        Assert.False(await access.HasActiveProAsync(teamId, default));
+    }
+
+    [Fact]
+    public void RazorpaySignatureVerifierAcceptsOnlyValidHmac()
+    {
+        const string body = "{\"event\":\"subscription.activated\"}";
+        const string secret = "test-secret";
+        var signature = Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
+        var service = new RazorpayBillingService(
+            new TestHttpClientFactory(),
+            Options.Create(new RazorpayOptions { WebhookSecret = secret }));
+
+        Assert.True(service.VerifyWebhookSignature(body, signature));
+        Assert.False(service.VerifyWebhookSignature(body, "00"));
+    }
+
+    private static WebhookEvent CreateEvent(
+        int index,
+        string hookId = "hook-a",
+        DateTimeOffset? receivedAt = null) =>
+        new(
+            Guid.NewGuid(),
+            hookId,
+            "POST",
+            "/",
+            string.Empty,
+            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase),
+            "application/json",
+            $"event-{index}",
+            Convert.ToBase64String(Encoding.UTF8.GetBytes($"event-{index}")),
+            "127.0.0.1",
+            receivedAt ?? DateTimeOffset.UtcNow);
+
+    private sealed class TestHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new();
     }
 }

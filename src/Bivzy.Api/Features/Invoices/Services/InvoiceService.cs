@@ -5,39 +5,60 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Bivzy.Api.Features.Invoices.Services;
 
-public sealed class InvoiceService(InvoiceDbContext dbContext) : IInvoiceService
+public sealed class InvoiceService(InvoiceDbContext dbContext, TimeProvider timeProvider) : IInvoiceService
 {
-    public async Task<IReadOnlyList<InvoiceResponse>> GetAllAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<InvoiceSummaryResponse>> GetAllAsync(
+        Guid tenantId,
+        CancellationToken cancellationToken)
     {
         var invoices = await dbContext.Invoices
             .AsNoTracking()
+            .Where(invoice => invoice.TenantId == tenantId)
             .Include(invoice => invoice.Items)
             .ToListAsync(cancellationToken);
 
         return invoices
             .OrderByDescending(invoice => invoice.CreatedAt)
-            .Select(Map)
+            .Select(invoice =>
+            {
+                var response = Map(invoice);
+                return new InvoiceSummaryResponse(
+                    response.Id,
+                    response.InvoiceNumber,
+                    response.InvoiceDate,
+                    response.TotalAmount,
+                    response.CreatedAt);
+            })
             .ToArray();
     }
 
-    public async Task<InvoiceResponse?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<InvoiceResponse?> GetByIdAsync(
+        Guid tenantId,
+        Guid id,
+        CancellationToken cancellationToken)
     {
         var invoice = await dbContext.Invoices
             .AsNoTracking()
-            .Include(invoice => invoice.Items)
-            .FirstOrDefaultAsync(invoice => invoice.Id == id, cancellationToken);
+            .Where(item => item.TenantId == tenantId)
+            .Include(item => item.Items)
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
         return invoice is null ? null : Map(invoice);
     }
 
-    public async Task<InvoiceResponse> CreateAsync(CreateInvoiceRequest request, CancellationToken cancellationToken)
+    public async Task<InvoiceResponse> CreateAsync(
+        Guid tenantId,
+        CreateInvoiceRequest request,
+        CancellationToken cancellationToken)
     {
         var invoice = new Invoice
         {
             Id = Guid.NewGuid(),
-            CreatedAt = DateTimeOffset.UtcNow
+            TenantId = tenantId,
+            CreatedAt = timeProvider.GetUtcNow()
         };
         ApplyRequest(invoice, request);
+        await ApplySellerProfileAsync(tenantId, request.Seller, timeProvider.GetUtcNow(), cancellationToken);
 
         dbContext.Invoices.Add(invoice);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -46,13 +67,15 @@ public sealed class InvoiceService(InvoiceDbContext dbContext) : IInvoiceService
     }
 
     public async Task<InvoiceResponse?> UpdateAsync(
+        Guid tenantId,
         Guid id,
         UpdateInvoiceRequest request,
         CancellationToken cancellationToken)
     {
         var invoice = await dbContext.Invoices
-            .Include(existing => existing.Items)
-            .FirstOrDefaultAsync(existing => existing.Id == id, cancellationToken);
+            .Where(item => item.TenantId == tenantId)
+            .Include(item => item.Items)
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
         if (invoice is null)
         {
@@ -62,15 +85,17 @@ public sealed class InvoiceService(InvoiceDbContext dbContext) : IInvoiceService
         dbContext.InvoiceItems.RemoveRange(invoice.Items);
         invoice.Items.Clear();
         ApplyRequest(invoice, request);
+        await ApplySellerProfileAsync(tenantId, request.Seller, timeProvider.GetUtcNow(), cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
         return Map(invoice);
     }
 
-    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<bool> DeleteAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
         var invoice = await dbContext.Invoices
-            .FirstOrDefaultAsync(existing => existing.Id == id, cancellationToken);
+            .Where(item => item.TenantId == tenantId)
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
         if (invoice is null)
         {
@@ -82,76 +107,132 @@ public sealed class InvoiceService(InvoiceDbContext dbContext) : IInvoiceService
         return true;
     }
 
-    private static void ApplyRequest(Invoice invoice, CreateInvoiceRequest request)
+    public async Task<SellerProfileResponse?> GetSellerProfileAsync(
+        Guid tenantId,
+        CancellationToken cancellationToken)
     {
-        ApplyRequest(
-            invoice,
-            request.InvoiceNumber,
-            request.InvoiceDate,
-            request.SellerName,
-            request.SellerGstin,
-            request.SellerAddress,
-            request.SellerState,
-            request.BuyerName,
-            request.BuyerGstin,
-            request.BuyerAddress,
-            request.BuyerState,
-            request.Notes,
-            request.Items);
+        return await dbContext.SellerProfiles
+            .AsNoTracking()
+            .Where(profile => profile.TenantId == tenantId)
+            .Select(profile => new SellerProfileResponse(
+                profile.Name,
+                profile.Gstin,
+                profile.Address,
+                profile.State))
+            .SingleOrDefaultAsync(cancellationToken);
     }
 
-    private static void ApplyRequest(Invoice invoice, UpdateInvoiceRequest request)
+    public async Task<SellerProfileResponse> SaveSellerProfileAsync(
+        Guid tenantId,
+        SellerProfileRequest request,
+        CancellationToken cancellationToken)
     {
+        await ApplySellerProfileAsync(tenantId, request, timeProvider.GetUtcNow(), cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return new SellerProfileResponse(
+            request.Name.Trim(),
+            NormalizeOptional(request.Gstin),
+            request.Address.Trim(),
+            request.State.Trim());
+    }
+
+    private async Task ApplySellerProfileAsync(
+        Guid tenantId,
+        InvoicePartyRequest request,
+        DateTimeOffset updatedAt,
+        CancellationToken cancellationToken)
+    {
+        var profile = await dbContext.SellerProfiles
+            .SingleOrDefaultAsync(item => item.TenantId == tenantId, cancellationToken);
+        if (profile is null)
+        {
+            profile = new SellerProfile { TenantId = tenantId };
+            dbContext.SellerProfiles.Add(profile);
+        }
+
+        ApplySellerProfile(profile, request.Name, request.Gstin, request.Address, request.State, updatedAt);
+    }
+
+    private async Task ApplySellerProfileAsync(
+        Guid tenantId,
+        SellerProfileRequest request,
+        DateTimeOffset updatedAt,
+        CancellationToken cancellationToken)
+    {
+        var profile = await dbContext.SellerProfiles
+            .SingleOrDefaultAsync(item => item.TenantId == tenantId, cancellationToken);
+        if (profile is null)
+        {
+            profile = new SellerProfile { TenantId = tenantId };
+            dbContext.SellerProfiles.Add(profile);
+        }
+
+        ApplySellerProfile(profile, request.Name, request.Gstin, request.Address, request.State, updatedAt);
+    }
+
+    private static void ApplySellerProfile(
+        SellerProfile profile,
+        string name,
+        string? gstin,
+        string address,
+        string state,
+        DateTimeOffset updatedAt)
+    {
+        profile.Name = name.Trim();
+        profile.Gstin = NormalizeOptional(gstin);
+        profile.Address = address.Trim();
+        profile.State = state.Trim();
+        profile.UpdatedAt = updatedAt;
+    }
+
+    private static void ApplyRequest(Invoice invoice, CreateInvoiceRequest request) =>
         ApplyRequest(
             invoice,
             request.InvoiceNumber,
             request.InvoiceDate,
-            request.SellerName,
-            request.SellerGstin,
-            request.SellerAddress,
-            request.SellerState,
-            request.BuyerName,
-            request.BuyerGstin,
-            request.BuyerAddress,
-            request.BuyerState,
+            request.Seller,
+            request.Buyer,
             request.Notes,
             request.Items);
-    }
+
+    private static void ApplyRequest(Invoice invoice, UpdateInvoiceRequest request) =>
+        ApplyRequest(
+            invoice,
+            request.InvoiceNumber,
+            request.InvoiceDate,
+            request.Seller,
+            request.Buyer,
+            request.Notes,
+            request.Items);
 
     private static void ApplyRequest(
         Invoice invoice,
         string invoiceNumber,
         DateOnly invoiceDate,
-        string sellerName,
-        string? sellerGstin,
-        string sellerAddress,
-        string sellerState,
-        string buyerName,
-        string? buyerGstin,
-        string buyerAddress,
-        string buyerState,
+        InvoicePartyRequest seller,
+        InvoicePartyRequest buyer,
         string? notes,
         List<CreateInvoiceItemRequest> items)
     {
         invoice.InvoiceNumber = invoiceNumber.Trim();
         invoice.InvoiceDate = invoiceDate;
-        invoice.SellerName = sellerName.Trim();
-        invoice.SellerGstin = NormalizeOptional(sellerGstin);
-        invoice.SellerAddress = sellerAddress.Trim();
-        invoice.SellerState = sellerState.Trim();
-        invoice.BuyerName = buyerName.Trim();
-        invoice.BuyerGstin = NormalizeOptional(buyerGstin);
-        invoice.BuyerAddress = buyerAddress.Trim();
-        invoice.BuyerState = buyerState.Trim();
+        invoice.SellerName = seller.Name.Trim();
+        invoice.SellerGstin = NormalizeOptional(seller.Gstin);
+        invoice.SellerAddress = seller.Address.Trim();
+        invoice.SellerState = seller.State.Trim();
+        invoice.BuyerName = buyer.Name.Trim();
+        invoice.BuyerGstin = NormalizeOptional(buyer.Gstin);
+        invoice.BuyerAddress = buyer.Address.Trim();
+        invoice.BuyerState = buyer.State.Trim();
         invoice.Notes = NormalizeOptional(notes);
-
         invoice.Items = items
             .Select((item, index) => new InvoiceItem
             {
                 LineNumber = index + 1,
                 Description = item.Description.Trim(),
                 Hsn = NormalizeOptional(item.Hsn),
-                Quantity = item.Quantity,
+                Quantity = item.Qty,
                 Rate = item.Rate,
                 GstRate = item.GstRate
             })
@@ -182,14 +263,16 @@ public sealed class InvoiceService(InvoiceDbContext dbContext) : IInvoiceService
             invoice.Id,
             invoice.InvoiceNumber,
             invoice.InvoiceDate,
-            invoice.SellerName,
-            invoice.SellerGstin,
-            invoice.SellerAddress,
-            invoice.SellerState,
-            invoice.BuyerName,
-            invoice.BuyerGstin,
-            invoice.BuyerAddress,
-            invoice.BuyerState,
+            new InvoicePartyResponse(
+                invoice.SellerName,
+                invoice.SellerGstin,
+                invoice.SellerAddress,
+                invoice.SellerState),
+            new InvoicePartyResponse(
+                invoice.BuyerName,
+                invoice.BuyerGstin,
+                invoice.BuyerAddress,
+                invoice.BuyerState),
             invoice.Notes,
             items,
             subTotal,

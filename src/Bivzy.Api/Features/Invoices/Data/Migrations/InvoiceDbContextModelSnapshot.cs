@@ -15,7 +15,7 @@ partial class InvoiceDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216103207_InitialCreate";
+    public override string LastMigrationId => "20261223115536_InvoiceAccountsAndTenantData";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -81,7 +81,12 @@ partial class InvoiceDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("TEXT");
 
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("TEXT");
+
                 b.HasKey("Id");
+
+                b.HasIndex("TenantId");
 
                 b.ToTable("Invoices");
             });
@@ -123,11 +128,198 @@ partial class InvoiceDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("InvoiceItems");
             });
 
+        modelBuilder.Entity("Bivzy.Api.Features.Invoices.Models.InvoiceSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ExpiresAt");
+
+                b.HasIndex("TenantId");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique();
+
+                b.HasIndex("UserId");
+
+                b.ToTable("Sessions");
+            });
+
+        modelBuilder.Entity("Bivzy.Api.Features.Invoices.Models.InvoiceTenant", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("Tenants");
+            });
+
+        modelBuilder.Entity("Bivzy.Api.Features.Invoices.Models.InvoiceTenantMember", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("JoinedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("TenantId", "UserId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("TenantMembers");
+            });
+
+        modelBuilder.Entity("Bivzy.Api.Features.Invoices.Models.InvoiceUser", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("DisplayName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("NormalizedEmail")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("PasswordHash")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.HasIndex("NormalizedEmail")
+                    .IsUnique();
+
+                b.ToTable("Users");
+            });
+
+        modelBuilder.Entity("Bivzy.Api.Features.Invoices.Models.SellerProfile", b =>
+            {
+                b.Property<Guid>("TenantId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Address")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Gstin")
+                    .HasMaxLength(15)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("TenantId");
+
+                b.ToTable("SellerProfiles");
+            });
+
         modelBuilder.Entity("Bivzy.Api.Features.Invoices.Models.InvoiceItem", b =>
             {
                 b.HasOne("Bivzy.Api.Features.Invoices.Models.Invoice", null)
                     .WithMany("Items")
                     .HasForeignKey("InvoiceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Bivzy.Api.Features.Invoices.Models.InvoiceSession", b =>
+            {
+                b.HasOne("Bivzy.Api.Features.Invoices.Models.InvoiceTenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Bivzy.Api.Features.Invoices.Models.InvoiceUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Bivzy.Api.Features.Invoices.Models.InvoiceTenantMember", b =>
+            {
+                b.HasOne("Bivzy.Api.Features.Invoices.Models.InvoiceTenant", null)
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Bivzy.Api.Features.Invoices.Models.InvoiceUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Bivzy.Api.Features.Invoices.Models.SellerProfile", b =>
+            {
+                b.HasOne("Bivzy.Api.Features.Invoices.Models.InvoiceTenant", null)
+                    .WithOne()
+                    .HasForeignKey("Bivzy.Api.Features.Invoices.Models.SellerProfile", "TenantId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

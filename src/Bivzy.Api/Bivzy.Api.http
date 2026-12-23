@@ -1,73 +1,253 @@
 @Bivzy.Api_HostAddress = http://localhost:5009
 
-### List invoices
-GET {{Bivzy.Api_HostAddress}}/api/invoices
+### Get an anti-forgery token, then copy its cookie and response value below
+GET {{Bivzy.Api_HostAddress}}/api/auth/csrf
 Accept: application/json
+
+@invoiceCsrfToken = replace-with-requestToken
+@invoiceCsrfCookie = replace-with-bivzy_invoice_csrf-cookie-value
+@invoiceSessionCookie = replace-with-bivzy_invoice_session-cookie-value
+@invoiceCookies = bivzy_invoice_csrf={{invoiceCsrfCookie}}; bivzy_invoice_session={{invoiceSessionCookie}}
+
+### Register an invoice account and business workspace
+POST {{Bivzy.Api_HostAddress}}/api/auth/register
+Content-Type: application/json
+Cookie: bivzy_invoice_csrf={{invoiceCsrfCookie}}
+X-XSRF-TOKEN: {{invoiceCsrfToken}}
+
+{
+  "email": "owner@example.com",
+  "password": "replace-with-a-12-character-password",
+  "displayName": "Business Owner",
+  "businessName": "Bivzy Demo"
+}
+
+### Sign in (use a fresh CSRF token first)
+POST {{Bivzy.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+Cookie: bivzy_invoice_csrf={{invoiceCsrfCookie}}
+X-XSRF-TOKEN: {{invoiceCsrfToken}}
+
+{
+  "email": "owner@example.com",
+  "password": "replace-with-a-12-character-password"
+}
+
+### Restore the current account
+GET {{Bivzy.Api_HostAddress}}/api/auth/me
+Cookie: {{invoiceCookies}}
+
+### Save the current business profile
+POST {{Bivzy.Api_HostAddress}}/api/seller-profile
+Content-Type: application/json
+Cookie: {{invoiceCookies}}
+X-XSRF-TOKEN: {{invoiceCsrfToken}}
+
+{
+  "name": "Bivzy Demo",
+  "gstin": "07AABCU9603R1ZM",
+  "address": "New Delhi",
+  "state": "Delhi"
+}
+
+### List invoices for the current business
+GET {{Bivzy.Api_HostAddress}}/api/invoices
+Cookie: {{invoiceCookies}}
 
 ### Create an invoice
 POST {{Bivzy.Api_HostAddress}}/api/invoices
 Content-Type: application/json
+Cookie: {{invoiceCookies}}
+X-XSRF-TOKEN: {{invoiceCsrfToken}}
 
 {
   "invoiceNumber": "INV-2026-001",
-  "invoiceDate": "2026-12-16",
-  "sellerName": "Bivzy Demo",
-  "sellerGstin": "07AABCU9603R1ZM",
-  "sellerAddress": "New Delhi",
-  "sellerState": "Delhi",
-  "buyerName": "Example Customer",
-  "buyerGstin": null,
-  "buyerAddress": "Gurugram",
-  "buyerState": "Haryana",
-  "notes": "Payment due within 15 days.",
+  "invoiceDate": "2026-12-23",
+  "seller": {
+    "name": "Bivzy Demo",
+    "gstin": "07AABCU9603R1ZM",
+    "address": "New Delhi",
+    "state": "Delhi"
+  },
+  "buyer": {
+    "name": "Example Customer",
+    "gstin": null,
+    "address": "Gurugram",
+    "state": "Haryana"
+  },
   "items": [
     {
       "description": "Software Development Services",
       "hsn": "998314",
-      "quantity": 1,
+      "qty": 1,
       "rate": 10000,
       "gstRate": 18
     }
-  ]
+  ],
+  "notes": "Payment due within 15 days.",
+  "totalAmount": 11800
 }
 
 ### Get an invoice (replace the ID with the ID returned by create)
 GET {{Bivzy.Api_HostAddress}}/api/invoices/00000000-0000-0000-0000-000000000000
 Accept: application/json
+Cookie: {{invoiceCookies}}
 
 ### Replace an invoice (replace the ID with an existing invoice ID)
 PUT {{Bivzy.Api_HostAddress}}/api/invoices/00000000-0000-0000-0000-000000000000
 Content-Type: application/json
+Cookie: {{invoiceCookies}}
+X-XSRF-TOKEN: {{invoiceCsrfToken}}
 
 {
   "invoiceNumber": "INV-2026-001",
-  "invoiceDate": "2026-12-16",
-  "sellerName": "Bivzy Demo",
-  "sellerGstin": "07AABCU9603R1ZM",
-  "sellerAddress": "New Delhi",
-  "sellerState": "Delhi",
-  "buyerName": "Example Customer",
-  "buyerGstin": null,
-  "buyerAddress": "Gurugram",
-  "buyerState": "Haryana",
+  "invoiceDate": "2026-12-23",
+  "seller": {
+    "name": "Bivzy Demo",
+    "gstin": "07AABCU9603R1ZM",
+    "address": "New Delhi",
+    "state": "Delhi"
+  },
+  "buyer": {
+    "name": "Example Customer",
+    "gstin": null,
+    "address": "Gurugram",
+    "state": "Haryana"
+  },
   "notes": "Updated invoice.",
   "items": [
     {
       "description": "Software Development Services",
       "hsn": "998314",
-      "quantity": 1,
+      "qty": 1,
       "rate": 10000,
       "gstRate": 18
     }
-  ]
+  ],
+  "totalAmount": 11800
 }
 
 ### Delete an invoice (replace the ID with an existing invoice ID)
 DELETE {{Bivzy.Api_HostAddress}}/api/invoices/00000000-0000-0000-0000-000000000000
+Cookie: {{invoiceCookies}}
+X-XSRF-TOKEN: {{invoiceCsrfToken}}
+
+### Sign out
+POST {{Bivzy.Api_HostAddress}}/api/auth/logout
+Cookie: {{invoiceCookies}}
+X-XSRF-TOKEN: {{invoiceCsrfToken}}
 
 ### OpenAPI document (development only)
 GET {{Bivzy.Api_HostAddress}}/openapi/v1.json
 Accept: application/json
 
+
+### Register a Hooks account and default team
+POST {{Bivzy.Api_HostAddress}}/api/hooks/auth/register
+Content-Type: application/json
+
+{
+  "email": "developer@example.com",
+  "password": "replace-with-a-12-character-password",
+  "displayName": "Developer",
+  "teamName": "Example Team"
+}
+
+### Sign in to Hooks
+POST {{Bivzy.Api_HostAddress}}/api/hooks/auth/login
+Content-Type: application/json
+
+{
+  "email": "developer@example.com",
+  "password": "replace-with-a-12-character-password"
+}
+
+### Replace with the accessToken returned by register or login
+@hooksToken = replace-with-access-token
+@teamId = 00000000-0000-0000-0000-000000000000
+@hookId = example-hook
+
+### Get account teams
+GET {{Bivzy.Api_HostAddress}}/api/hooks/auth/teams
+Authorization: Bearer {{hooksToken}}
+
+### Get Pro subscription status
+GET {{Bivzy.Api_HostAddress}}/api/hooks/billing/subscription?teamId={{teamId}}
+Authorization: Bearer {{hooksToken}}
+
+### Start Razorpay Pro subscription (requires configured Razorpay environment variables)
+POST {{Bivzy.Api_HostAddress}}/api/hooks/billing/subscription?teamId={{teamId}}
+Authorization: Bearer {{hooksToken}}
+
+### Create a permanent Pro hook (requires active Pro subscription)
+POST {{Bivzy.Api_HostAddress}}/api/pro/hooks?teamId={{teamId}}
+Authorization: Bearer {{hooksToken}}
+Content-Type: application/json
+
+{
+  "slug": "example-permanent-hook"
+}
+
+### List permanent Pro hooks
+GET {{Bivzy.Api_HostAddress}}/api/pro/hooks?teamId={{teamId}}
+Authorization: Bearer {{hooksToken}}
+
+### Capture a webhook with headers, query string, and raw JSON
+POST {{Bivzy.Api_HostAddress}}/catch/{{hookId}}?source=manual-test
+Content-Type: application/json
+X-Debug-Source: http-file
+
+{
+  "event": "payment.captured",
+  "amount": 49900,
+  "currency": "INR"
+}
+
+### Capture a GET request
+GET {{Bivzy.Api_HostAddress}}/catch/{{hookId}}?ping=1
+X-Debug-Source: http-file
+
+### Capture a PUT request
+PUT {{Bivzy.Api_HostAddress}}/catch/{{hookId}}
+Content-Type: text/plain
+
+replacement payload
+
+### Capture a PATCH request
+PATCH {{Bivzy.Api_HostAddress}}/catch/{{hookId}}
+Content-Type: application/json
+
+{"event":"partial.update"}
+
+### Capture a DELETE request
+DELETE {{Bivzy.Api_HostAddress}}/catch/{{hookId}}
+X-Debug-Source: http-file
+
+### Read history (free endpoints use their random hook ID as a capability)
+GET {{Bivzy.Api_HostAddress}}/api/hooks/{{hookId}}/events?skip=0&take=50
+
+### Read permanent Pro history (requires team membership and active Pro)
+GET {{Bivzy.Api_HostAddress}}/api/hooks/example-permanent-hook/events?skip=0&take=50
+Authorization: Bearer {{hooksToken}}
+
+### Clear history
+DELETE {{Bivzy.Api_HostAddress}}/api/hooks/{{hookId}}/events
+
+### Create a seven-day team invitation (requires Pro)
+POST {{Bivzy.Api_HostAddress}}/api/hooks/teams/{{teamId}}/invitations
+Authorization: Bearer {{hooksToken}}
+Content-Type: application/json
+
+{
+  "email": "teammate@example.com"
+}
+
+### Cancel Pro subscription at the end of the billing cycle
+POST {{Bivzy.Api_HostAddress}}/api/hooks/billing/subscription/cancel?teamId={{teamId}}
+Authorization: Bearer {{hooksToken}}
+
+### Sign out and revoke the current token
+POST {{Bivzy.Api_HostAddress}}/api/hooks/auth/logout
+Authorization: Bearer {{hooksToken}}
 
 ###
