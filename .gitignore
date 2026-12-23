@@ -11,6 +11,15 @@
 # Test output
 **/TestResults/
 
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/appsettings.*.local.json
+**/secrets.json
+
 # Visual Studio
 .vs/
 *.user
