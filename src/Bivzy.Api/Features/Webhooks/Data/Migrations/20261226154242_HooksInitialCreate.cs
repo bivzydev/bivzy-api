@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Bivzy.Api.Features.Webhooks.Data.Migrations;
 
 /// <inheritdoc />
-public partial class _20261223104846_HooksInitialCreate : Migration
+public partial class _20261226154242_HooksInitialCreate : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -15,10 +15,10 @@ public partial class _20261223104846_HooksInitialCreate : Migration
             name: "Sessions",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "uuid", nullable: false),
-                UserId = table.Column<Guid>(type: "uuid", nullable: false),
-                TokenHash = table.Column<string>(type: "text", nullable: false),
-                ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                UserId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                TokenHash = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                ExpiresAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
             },
             constraints: table =>
             {
@@ -29,10 +29,10 @@ public partial class _20261223104846_HooksInitialCreate : Migration
             name: "Teams",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "uuid", nullable: false),
-                Name = table.Column<string>(type: "text", nullable: false),
-                OwnerUserId = table.Column<Guid>(type: "uuid", nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                Name = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                OwnerUserId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
             },
             constraints: table =>
             {
@@ -43,12 +43,12 @@ public partial class _20261223104846_HooksInitialCreate : Migration
             name: "Users",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "uuid", nullable: false),
-                Email = table.Column<string>(type: "text", nullable: false),
-                NormalizedEmail = table.Column<string>(type: "text", nullable: false),
-                DisplayName = table.Column<string>(type: "text", nullable: false),
-                PasswordHash = table.Column<string>(type: "text", nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                Email = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                NormalizedEmail = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                DisplayName = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                PasswordHash = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
             },
             constraints: table =>
             {
@@ -59,11 +59,11 @@ public partial class _20261223104846_HooksInitialCreate : Migration
             name: "Hooks",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "uuid", nullable: false),
-                TeamId = table.Column<Guid>(type: "uuid", nullable: false),
-                CreatedByUserId = table.Column<Guid>(type: "uuid", nullable: false),
-                Slug = table.Column<string>(type: "text", nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                TeamId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                CreatedByUserId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                Slug = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
             },
             constraints: table =>
             {
@@ -80,12 +80,12 @@ public partial class _20261223104846_HooksInitialCreate : Migration
             name: "Invitations",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "uuid", nullable: false),
-                TeamId = table.Column<Guid>(type: "uuid", nullable: false),
-                Email = table.Column<string>(type: "text", nullable: false),
-                TokenHash = table.Column<string>(type: "text", nullable: false),
-                ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                AcceptedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                TeamId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                Email = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                TokenHash = table.Column<string>(type: "nvarchar(450)", nullable: false),
+                ExpiresAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                AcceptedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true)
             },
             constraints: table =>
             {
@@ -102,12 +102,12 @@ public partial class _20261223104846_HooksInitialCreate : Migration
             name: "Subscriptions",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "uuid", nullable: false),
-                TeamId = table.Column<Guid>(type: "uuid", nullable: false),
-                ProviderSubscriptionId = table.Column<string>(type: "text", nullable: false),
-                Status = table.Column<string>(type: "text", nullable: false),
-                CurrentPeriodEndsAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                TeamId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                ProviderSubscriptionId = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                Status = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                CurrentPeriodEndsAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
+                UpdatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
             },
             constraints: table =>
             {
@@ -124,10 +124,10 @@ public partial class _20261223104846_HooksInitialCreate : Migration
             name: "TeamMembers",
             columns: table => new
             {
-                TeamId = table.Column<Guid>(type: "uuid", nullable: false),
-                UserId = table.Column<Guid>(type: "uuid", nullable: false),
-                Role = table.Column<string>(type: "text", nullable: false),
-                JoinedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                TeamId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                UserId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                Role = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                JoinedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
             },
             constraints: table =>
             {
@@ -150,16 +150,16 @@ public partial class _20261223104846_HooksInitialCreate : Migration
             name: "Events",
             columns: table => new
             {
-                Id = table.Column<Guid>(type: "uuid", nullable: false),
-                HookId = table.Column<Guid>(type: "uuid", nullable: false),
-                ReceivedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                Method = table.Column<string>(type: "text", nullable: false),
-                Path = table.Column<string>(type: "text", nullable: false),
-                QueryString = table.Column<string>(type: "text", nullable: false),
-                HeadersJson = table.Column<string>(type: "text", nullable: false),
-                ContentType = table.Column<string>(type: "text", nullable: false),
-                Body = table.Column<byte[]>(type: "bytea", nullable: false),
-                RemoteIpAddress = table.Column<string>(type: "text", nullable: false)
+                Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                HookId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                ReceivedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                Method = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                Path = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                QueryString = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                HeadersJson = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                ContentType = table.Column<string>(type: "nvarchar(max)", nullable: false),
+                Body = table.Column<byte[]>(type: "varbinary(max)", nullable: false),
+                RemoteIpAddress = table.Column<string>(type: "nvarchar(max)", nullable: false)
             },
             constraints: table =>
             {

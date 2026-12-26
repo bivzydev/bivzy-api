@@ -54,7 +54,7 @@ bytes so the original payload can be replayed without text re-encoding.
 
 ## Production configuration
 
-Non-development startup requires `ConnectionStrings__Hooks` for PostgreSQL.
+Non-development startup requires `ConnectionStrings__Hooks` for Azure SQL.
 Set Razorpay values in the deployment secret store:
 
 - `Razorpay__KeyId`
@@ -64,8 +64,8 @@ Set Razorpay values in the deployment secret store:
 
 Configure the Razorpay webhook URL as
 `https://api.bivzy.com/api/hooks/billing/razorpay-webhook`. The API applies
-EF Core PostgreSQL migrations on startup. Do not expose the API until the
-PostgreSQL database, HTTPS, CORS origins, secret values, backups, monitoring,
+EF Core Azure SQL migrations on startup. Do not expose the API until the
+Azure SQL database, HTTPS, CORS origins, secret values, backups, monitoring,
 and rate limiting are configured for production.
 
 The frontend's browser replay targets loopback only and requires the local
