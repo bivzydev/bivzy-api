@@ -73,7 +73,7 @@ if (string.IsNullOrWhiteSpace(hooksConnectionString))
     if (!builder.Environment.IsDevelopment())
     {
         throw new InvalidOperationException(
-            "The Hooks PostgreSQL connection string is required in non-development environments.");
+            "The Hooks Azure SQL connection string is required in non-development environments.");
     }
 
     hooksConnectionString = "Data Source=App_Data/hooks.db";
@@ -99,7 +99,7 @@ if (hooksUsesSqlite)
 }
 else
 {
-    builder.Services.AddDbContext<HooksDbContext>(options => options.UseNpgsql(hooksConnectionString));
+    builder.Services.AddDbContext<HooksDbContext>(options => options.UseAzureSql(hooksConnectionString));
 }
 
 var app = builder.Build();

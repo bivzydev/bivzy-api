@@ -3,17 +3,17 @@ using System;
 using Bivzy.Api.Features.Webhooks.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
 namespace Bivzy.Api.Features.Webhooks.Data.Migrations;
 
 [DbContext(typeof(HooksDbContext))]
-[Migration("20261223104846_HooksInitialCreate")]
-partial class _20261223104846_HooksInitialCreate
+[Migration("20261226154242_HooksInitialCreate")]
+partial class _20261226154242_HooksInitialCreate
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -21,32 +21,32 @@ partial class _20261223104846_HooksInitialCreate
 #pragma warning disable 612, 618
         modelBuilder
             .HasAnnotation("ProductVersion", "11.0.1")
-            .HasAnnotation("Relational:MaxIdentifierLength", 63);
+            .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
-        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+        SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
         modelBuilder.Entity("Bivzy.Api.Features.Webhooks.Models.HookInvitation", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<DateTimeOffset?>("AcceptedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("datetimeoffset");
 
                 b.Property<string>("Email")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<DateTimeOffset>("ExpiresAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("datetimeoffset");
 
                 b.Property<Guid>("TeamId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<string>("TokenHash")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(450)");
 
                 b.HasKey("Id");
 
@@ -62,17 +62,17 @@ partial class _20261223104846_HooksInitialCreate
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<DateTimeOffset>("ExpiresAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("datetimeoffset");
 
                 b.Property<string>("TokenHash")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(450)");
 
                 b.Property<Guid>("UserId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.HasKey("Id");
 
@@ -86,24 +86,24 @@ partial class _20261223104846_HooksInitialCreate
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<DateTimeOffset?>("CurrentPeriodEndsAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("datetimeoffset");
 
                 b.Property<string>("ProviderSubscriptionId")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<string>("Status")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<Guid>("TeamId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("datetimeoffset");
 
                 b.HasKey("Id");
 
@@ -117,17 +117,17 @@ partial class _20261223104846_HooksInitialCreate
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("datetimeoffset");
 
                 b.Property<string>("Name")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<Guid>("OwnerUserId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.HasKey("Id");
 
@@ -137,17 +137,17 @@ partial class _20261223104846_HooksInitialCreate
         modelBuilder.Entity("Bivzy.Api.Features.Webhooks.Models.HookTeamMember", b =>
             {
                 b.Property<Guid>("TeamId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<Guid>("UserId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<DateTimeOffset>("JoinedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("datetimeoffset");
 
                 b.Property<string>("Role")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.HasKey("TeamId", "UserId");
 
@@ -160,26 +160,26 @@ partial class _20261223104846_HooksInitialCreate
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("datetimeoffset");
 
                 b.Property<string>("DisplayName")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<string>("Email")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<string>("NormalizedEmail")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(450)");
 
                 b.Property<string>("PasswordHash")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.HasKey("Id");
 
@@ -193,20 +193,20 @@ partial class _20261223104846_HooksInitialCreate
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("datetimeoffset");
 
                 b.Property<Guid>("CreatedByUserId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<string>("Slug")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(450)");
 
                 b.Property<Guid>("TeamId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.HasKey("Id");
 
@@ -222,41 +222,41 @@ partial class _20261223104846_HooksInitialCreate
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<byte[]>("Body")
                     .IsRequired()
-                    .HasColumnType("bytea");
+                    .HasColumnType("varbinary(max)");
 
                 b.Property<string>("ContentType")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<string>("HeadersJson")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<Guid>("HookId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("uniqueidentifier");
 
                 b.Property<string>("Method")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<string>("Path")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<string>("QueryString")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.Property<DateTimeOffset>("ReceivedAt")
-                    .HasColumnType("timestamp with time zone");
+                    .HasColumnType("datetimeoffset");
 
                 b.Property<string>("RemoteIpAddress")
                     .IsRequired()
-                    .HasColumnType("text");
+                    .HasColumnType("nvarchar(max)");
 
                 b.HasKey("Id");
 
