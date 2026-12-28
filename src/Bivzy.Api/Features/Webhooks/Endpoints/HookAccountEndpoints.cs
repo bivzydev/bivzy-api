@@ -145,7 +145,7 @@ public static class HookAccountEndpoints
                     return TypedResults.NotFound();
                 }
 
-                var team = await access.GetMemberTeamAsync(userId, teamId, cancellationToken);
+                var team = await access.GetAdministratorTeamAsync(userId, teamId, cancellationToken);
                 if (team is null || !await access.HasActiveProAsync(teamId, cancellationToken))
                 {
                     return TypedResults.NotFound();

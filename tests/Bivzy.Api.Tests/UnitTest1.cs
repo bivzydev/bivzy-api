@@ -16,6 +16,15 @@ namespace Bivzy.Api.Tests;
 public class WebhookStoreTests
 {
     [Fact]
+    public void SensitiveWebhookHeadersAreExcluded()
+    {
+        Assert.True(WebhookEndpoints.IsSensitiveHeader("Authorization"));
+        Assert.True(WebhookEndpoints.IsSensitiveHeader("X-Signature"));
+        Assert.True(WebhookEndpoints.IsSensitiveHeader("Cookie"));
+        Assert.False(WebhookEndpoints.IsSensitiveHeader("Content-Type"));
+    }
+
+    [Fact]
     public void RegistrationValidationReturnsClearPasswordMessages()
     {
         var shortPassword = CreateRegistrationRequest("abc12");
@@ -215,6 +224,53 @@ public class WebhookStoreTests
     }
 
     [Fact]
+    public async Task AdministratorAccessRequiresOwnerOrAdminRole()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<HooksDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new HooksDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync();
+        var team = new HookTeam
+        {
+            Id = Guid.NewGuid(),
+            Name = "Team",
+            OwnerUserId = Guid.NewGuid(),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        var ownerId = Guid.NewGuid();
+        var memberId = Guid.NewGuid();
+        dbContext.Teams.Add(team);
+        dbContext.Users.AddRange(
+            new HookUser
+            {
+                Id = ownerId,
+                Email = "owner@example.com",
+                NormalizedEmail = "OWNER@EXAMPLE.COM",
+                DisplayName = "Owner",
+                PasswordHash = "test",
+                CreatedAt = DateTimeOffset.UtcNow
+            },
+            new HookUser
+            {
+                Id = memberId,
+                Email = "member@example.com",
+                NormalizedEmail = "MEMBER@EXAMPLE.COM",
+                DisplayName = "Member",
+                PasswordHash = "test",
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+        dbContext.TeamMembers.AddRange(
+            new HookTeamMember { TeamId = team.Id, UserId = ownerId, Role = "Owner", JoinedAt = DateTimeOffset.UtcNow },
+            new HookTeamMember { TeamId = team.Id, UserId = memberId, Role = "Member", JoinedAt = DateTimeOffset.UtcNow });
+        await dbContext.SaveChangesAsync();
+        var access = new HookAccessService(dbContext, TimeProvider.System);
+
+        Assert.NotNull(await access.GetAdministratorTeamAsync(ownerId, team.Id, default));
+        Assert.Null(await access.GetAdministratorTeamAsync(memberId, team.Id, default));
+    }
+
+    [Fact]
     public async Task ProAccessRequiresAnActiveOrUnexpiredSubscription()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -247,6 +303,35 @@ public class WebhookStoreTests
         subscription.CurrentPeriodEndsAt = DateTimeOffset.UtcNow.AddDays(-1);
         await dbContext.SaveChangesAsync();
         Assert.False(await access.HasActiveProAsync(teamId, default));
+    }
+
+    [Fact]
+    public async Task BillingEventIdsAreUniqueAndPersisted()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<HooksDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new HooksDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync();
+        dbContext.BillingEvents.Add(new HookBillingEvent
+        {
+            Id = Guid.NewGuid(),
+            ProviderEventId = "evt_123",
+            EventName = "subscription.activated",
+            ProviderSubscriptionId = "sub_123",
+            ReceivedAt = DateTimeOffset.UtcNow
+        });
+        await dbContext.SaveChangesAsync();
+
+        dbContext.BillingEvents.Add(new HookBillingEvent
+        {
+            Id = Guid.NewGuid(),
+            ProviderEventId = "evt_123",
+            EventName = "subscription.activated",
+            ProviderSubscriptionId = "sub_123",
+            ReceivedAt = DateTimeOffset.UtcNow
+        });
+        await Assert.ThrowsAsync<DbUpdateException>(() => dbContext.SaveChangesAsync());
     }
 
     [Fact]

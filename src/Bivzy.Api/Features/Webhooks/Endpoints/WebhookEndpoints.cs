@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Bivzy.Api.Features.Webhooks.Contracts;
@@ -61,7 +62,7 @@ public static class WebhookEndpoints
                 CancellationToken cancellationToken) =>
             {
                 if (!TryGetUserId(principal, out var userId) ||
-                    await access.GetMemberTeamAsync(userId, teamId, cancellationToken) is null)
+                        await access.GetMemberTeamAsync(userId, teamId, cancellationToken) is null)
                 {
                     return TypedResults.NotFound();
                 }
@@ -92,7 +93,7 @@ public static class WebhookEndpoints
                 CancellationToken cancellationToken) =>
             {
                 if (!TryGetUserId(principal, out var userId) ||
-                    await access.GetMemberTeamAsync(userId, teamId, cancellationToken) is null)
+                    await access.GetAdministratorTeamAsync(userId, teamId, cancellationToken) is null)
                 {
                     return TypedResults.NotFound();
                 }
@@ -139,7 +140,7 @@ public static class WebhookEndpoints
                 CancellationToken cancellationToken) =>
             {
                 if (!TryGetUserId(principal, out var userId) ||
-                    await access.GetMemberTeamAsync(userId, teamId, cancellationToken) is null)
+                    await access.GetAdministratorTeamAsync(userId, teamId, cancellationToken) is null)
                 {
                     return TypedResults.NotFound();
                 }
@@ -187,10 +188,12 @@ public static class WebhookEndpoints
             return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
-        var headers = request.Headers.ToDictionary(
-            pair => pair.Key,
-            pair => pair.Value.Select(value => value ?? string.Empty).ToArray(),
-            StringComparer.OrdinalIgnoreCase);
+        var headers = request.Headers
+            .Where(pair => !IsSensitiveHeader(pair.Key))
+            .ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Select(value => value ?? string.Empty).ToArray(),
+                StringComparer.OrdinalIgnoreCase);
         var webhookEvent = new WebhookEvent(
             Guid.NewGuid(),
             hookId,
@@ -207,6 +210,13 @@ public static class WebhookEndpoints
         await captureService.CaptureAsync(webhookEvent, cancellationToken);
         await hub.Clients.Group(hookId).SendAsync("ReceiveWebhook", webhookEvent, cancellationToken);
         return TypedResults.Ok(new { received = true, id = webhookEvent.Id, receivedAt = webhookEvent.ReceivedAt });
+    }
+
+    public static bool IsSensitiveHeader(string name)
+    {
+        var normalized = name.Trim().ToLowerInvariant();
+        return normalized is "authorization" or "proxy-authorization" or "cookie" or "set-cookie" ||
+               normalized.Contains("signature", StringComparison.Ordinal);
     }
 
     private static async Task<IResult> GetEventsAsync(
@@ -252,7 +262,7 @@ public static class WebhookEndpoints
             .SingleOrDefaultAsync(hook => hook.Slug == hookId, cancellationToken);
         if (managedHook is not null &&
             (!TryGetUserId(principal, out var userId) ||
-             await access.GetMemberTeamAsync(userId, managedHook.TeamId, cancellationToken) is null))
+             await access.GetAdministratorTeamAsync(userId, managedHook.TeamId, cancellationToken) is null))
         {
             return TypedResults.NotFound();
         }
@@ -273,7 +283,7 @@ public static class WebhookEndpoints
                 CancellationToken cancellationToken) =>
             {
                 if (!TryGetUserId(principal, out var userId) ||
-                    await access.GetMemberTeamAsync(userId, teamId, cancellationToken) is null)
+                        await access.GetMemberTeamAsync(userId, teamId, cancellationToken) is null)
                 {
                     return TypedResults.NotFound();
                 }
@@ -299,7 +309,7 @@ public static class WebhookEndpoints
                 CancellationToken cancellationToken) =>
             {
                 if (!TryGetUserId(principal, out var userId) ||
-                    await access.GetMemberTeamAsync(userId, teamId, cancellationToken) is null)
+                        await access.GetAdministratorTeamAsync(userId, teamId, cancellationToken) is null)
                 {
                     return TypedResults.NotFound();
                 }
@@ -354,7 +364,7 @@ public static class WebhookEndpoints
                 CancellationToken cancellationToken) =>
             {
                 if (!TryGetUserId(principal, out var userId) ||
-                    await access.GetMemberTeamAsync(userId, teamId, cancellationToken) is null)
+                        await access.GetAdministratorTeamAsync(userId, teamId, cancellationToken) is null)
                 {
                     return TypedResults.NotFound();
                 }
@@ -438,6 +448,19 @@ public static class WebhookEndpoints
             return TypedResults.BadRequest(new { error = "Missing subscription ID." });
         }
 
+        var providerEventId = root.TryGetProperty("id", out var eventIdProperty)
+            ? eventIdProperty.GetString()
+            : Convert.ToHexString(SHA256.HashData(rawBytes));
+        if (string.IsNullOrWhiteSpace(providerEventId))
+        {
+            providerEventId = Convert.ToHexString(SHA256.HashData(rawBytes));
+        }
+        if (await dbContext.BillingEvents.AsNoTracking()
+                .AnyAsync(item => item.ProviderEventId == providerEventId, cancellationToken))
+        {
+            return TypedResults.Ok();
+        }
+
         var subscription = await dbContext.Subscriptions
             .SingleOrDefaultAsync(item => item.ProviderSubscriptionId == subscriptionId, cancellationToken);
         if (subscription is null)
@@ -461,6 +484,14 @@ public static class WebhookEndpoints
             subscription.CurrentPeriodEndsAt = DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
         }
         subscription.UpdatedAt = timeProvider.GetUtcNow();
+        dbContext.BillingEvents.Add(new HookBillingEvent
+        {
+            Id = Guid.NewGuid(),
+            ProviderEventId = providerEventId,
+            EventName = eventName,
+            ProviderSubscriptionId = subscriptionId,
+            ReceivedAt = timeProvider.GetUtcNow()
+        });
         await dbContext.SaveChangesAsync(cancellationToken);
         return TypedResults.Ok();
     }

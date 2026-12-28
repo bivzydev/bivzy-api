@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using System.Diagnostics;
 using Bivzy.Api.Features.Invoices.Data;
 using Bivzy.Api.Features.Invoices.Models;
 using Bivzy.Api.Features.Invoices.Services;
@@ -42,6 +43,33 @@ public static class ApiInfrastructure
 
     public static void UseBivzyInfrastructure(this WebApplication app)
     {
+        app.Use(async (context, next) =>
+        {
+            var correlationId = context.Request.Headers["X-Correlation-ID"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(correlationId))
+            {
+                correlationId = Guid.NewGuid().ToString("N");
+            }
+            context.TraceIdentifier = correlationId;
+            context.Response.Headers["X-Correlation-ID"] = correlationId;
+
+            var stopwatch = Stopwatch.StartNew();
+            try
+            {
+                await next();
+            }
+            finally
+            {
+                stopwatch.Stop();
+                app.Logger.LogInformation(
+                    "HTTP {Method} {Path} responded {StatusCode} in {ElapsedMs} ms correlationId={CorrelationId}",
+                    context.Request.Method,
+                    context.Request.Path.Value,
+                    context.Response.StatusCode,
+                    stopwatch.ElapsedMilliseconds,
+                    correlationId);
+            }
+        });
         app.UseExceptionHandler();
         app.UseStatusCodePages();
         app.UseForwardedHeaders();
@@ -75,6 +103,7 @@ public static class ApiInfrastructure
         if (settings.HooksUsesSqlite)
         {
             await hooksDb.Database.EnsureCreatedAsync();
+            await EnsureSqliteHookExtensionsAsync(hooksDb);
         }
         else
         {
@@ -160,6 +189,19 @@ public static class ApiInfrastructure
         builder.Services.AddHostedService<WebhookCleanupService>();
         builder.Services.AddHttpClient(nameof(RazorpayBillingService));
         builder.Services.Configure<RazorpayOptions>(builder.Configuration.GetSection("Razorpay"));
+        if (!builder.Environment.IsDevelopment())
+        {
+            builder.Services.AddOptions<RazorpayOptions>()
+                .Bind(builder.Configuration.GetSection("Razorpay"))
+                .Validate(
+                    options =>
+                        !string.IsNullOrWhiteSpace(options.KeyId) &&
+                        !string.IsNullOrWhiteSpace(options.KeySecret) &&
+                        !string.IsNullOrWhiteSpace(options.PlanId) &&
+                        !string.IsNullOrWhiteSpace(options.WebhookSecret),
+                    "Razorpay billing configuration is incomplete.")
+                .ValidateOnStart();
+        }
         builder.Services.AddScoped<RazorpayBillingService>();
     }
 
@@ -231,6 +273,45 @@ public static class ApiInfrastructure
         }
 
         return hooksUsesSqlite;
+    }
+
+    private static async Task EnsureSqliteHookExtensionsAsync(HooksDbContext hooksDb)
+    {
+        await hooksDb.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS "FreeEvents" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_FreeEvents" PRIMARY KEY,
+                "HookId" TEXT NOT NULL,
+                "ReceivedAt" TEXT NOT NULL,
+                "Method" TEXT NOT NULL,
+                "Path" TEXT NOT NULL,
+                "QueryString" TEXT NOT NULL,
+                "HeadersJson" TEXT NOT NULL,
+                "ContentType" TEXT NOT NULL,
+                "Body" BLOB NOT NULL,
+                "RemoteIpAddress" TEXT NOT NULL
+            );
+            """);
+        await hooksDb.Database.ExecuteSqlRawAsync("""
+            CREATE INDEX IF NOT EXISTS "IX_FreeEvents_HookId_ReceivedAt"
+            ON "FreeEvents" ("HookId", "ReceivedAt");
+            """);
+        await hooksDb.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS "BillingEvents" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_BillingEvents" PRIMARY KEY,
+                "ProviderEventId" TEXT NOT NULL,
+                "EventName" TEXT NOT NULL,
+                "ProviderSubscriptionId" TEXT NOT NULL,
+                "ReceivedAt" TEXT NOT NULL
+            );
+            """);
+        await hooksDb.Database.ExecuteSqlRawAsync("""
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_BillingEvents_ProviderEventId"
+            ON "BillingEvents" ("ProviderEventId");
+            """);
+        await hooksDb.Database.ExecuteSqlRawAsync("""
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_Subscriptions_ProviderSubscriptionId"
+            ON "Subscriptions" ("ProviderSubscriptionId");
+            """);
     }
 
     private static void EnsureDatabaseDirectory(string dataSource)
