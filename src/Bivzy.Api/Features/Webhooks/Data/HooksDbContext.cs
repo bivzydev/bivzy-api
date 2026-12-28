@@ -14,6 +14,7 @@ public sealed class HooksDbContext(DbContextOptions<HooksDbContext> options) : D
     public DbSet<StoredWebhookEvent> Events => Set<StoredWebhookEvent>();
     public DbSet<FreeWebhookEvent> FreeEvents => Set<FreeWebhookEvent>();
     public DbSet<HookSubscription> Subscriptions => Set<HookSubscription>();
+    public DbSet<HookBillingEvent> BillingEvents => Set<HookBillingEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -25,6 +26,8 @@ public sealed class HooksDbContext(DbContextOptions<HooksDbContext> options) : D
         modelBuilder.Entity<StoredWebhookEvent>().HasIndex(eventRow => new { eventRow.HookId, eventRow.ReceivedAt });
         modelBuilder.Entity<FreeWebhookEvent>().HasIndex(eventRow => new { eventRow.HookId, eventRow.ReceivedAt });
         modelBuilder.Entity<HookSubscription>().HasIndex(subscription => subscription.TeamId).IsUnique();
+        modelBuilder.Entity<HookSubscription>().HasIndex(subscription => subscription.ProviderSubscriptionId).IsUnique();
+        modelBuilder.Entity<HookBillingEvent>().HasIndex(eventRow => eventRow.ProviderEventId).IsUnique();
 
         modelBuilder.Entity<HookTeamMember>()
             .HasOne<HookTeam>()

@@ -12,6 +12,15 @@ public sealed class HookAccessService(HooksDbContext dbContext, TimeProvider tim
             .Join(dbContext.Teams, member => member.TeamId, team => team.Id, (_, team) => team)
             .SingleOrDefaultAsync(cancellationToken);
 
+    public Task<HookTeam?> GetAdministratorTeamAsync(Guid userId, Guid teamId, CancellationToken cancellationToken) =>
+        dbContext.TeamMembers.AsNoTracking()
+            .Where(member =>
+                member.UserId == userId &&
+                member.TeamId == teamId &&
+                (member.Role == "Owner" || member.Role == "Admin"))
+            .Join(dbContext.Teams, member => member.TeamId, team => team.Id, (_, team) => team)
+            .SingleOrDefaultAsync(cancellationToken);
+
     public async Task<bool> HasActiveProAsync(Guid teamId, CancellationToken cancellationToken)
     {
         var subscription = await dbContext.Subscriptions.AsNoTracking()

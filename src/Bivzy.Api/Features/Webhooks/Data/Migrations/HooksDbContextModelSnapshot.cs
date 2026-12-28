@@ -16,7 +16,7 @@ partial class HooksDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228120829_PersistFreeWebhookEvents";
+    public override string LastMigrationId => "20261228143511_AddHookBillingIdempotency";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -73,6 +73,35 @@ partial class HooksDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("HookId", "ReceivedAt");
 
                 b.ToTable("FreeEvents");
+            });
+
+        modelBuilder.Entity("Bivzy.Api.Features.Webhooks.Models.HookBillingEvent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("EventName")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("ProviderEventId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("ProviderSubscriptionId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("ReceivedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ProviderEventId")
+                    .IsUnique();
+
+                b.ToTable("BillingEvents");
             });
 
         modelBuilder.Entity("Bivzy.Api.Features.Webhooks.Models.HookInvitation", b =>
@@ -156,6 +185,9 @@ partial class HooksDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone");
 
                 b.HasKey("Id");
+
+                b.HasIndex("ProviderSubscriptionId")
+                    .IsUnique();
 
                 b.HasIndex("TeamId")
                     .IsUnique();

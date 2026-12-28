@@ -19,3 +19,5 @@ app.MapWebhookEndpoints();
 app.MapHookAccountEndpoints();
 app.MapHub<WebhookHub>("/hubs/webhooks");
 app.Run();
+
+public partial class Program;
