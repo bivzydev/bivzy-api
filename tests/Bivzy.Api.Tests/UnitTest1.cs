@@ -9,11 +9,28 @@ using Microsoft.Extensions.Options;
 using Bivzy.Api.Features.Webhooks.Contracts;
 using Bivzy.Api.Features.Webhooks.Data;
 using Bivzy.Api.Features.Webhooks.Endpoints;
+using System.ComponentModel.DataAnnotations;
 
 namespace Bivzy.Api.Tests;
 
 public class WebhookStoreTests
 {
+    [Fact]
+    public void RegistrationValidationReturnsClearPasswordMessages()
+    {
+        var shortPassword = CreateRegistrationRequest("abc12");
+        var weakPassword = CreateRegistrationRequest("abcdefghijkl");
+
+        var shortErrors = Validate(shortPassword);
+        var weakErrors = Validate(weakPassword);
+
+        Assert.Contains(shortErrors, error =>
+            error.ErrorMessage == "Password must be at least 12 characters long.");
+        Assert.Contains(weakErrors, error =>
+            error.ErrorMessage ==
+            "Password must include uppercase and lowercase letters, a number, and a special character.");
+    }
+
     [Fact]
     public void StoreCapsEventsAtFiftyPerHook()
     {
@@ -221,6 +238,22 @@ public class WebhookStoreTests
             Convert.ToBase64String(Encoding.UTF8.GetBytes($"event-{index}")),
             "127.0.0.1",
             receivedAt ?? DateTimeOffset.UtcNow);
+
+    private static RegisterHookUserRequest CreateRegistrationRequest(string password) =>
+        new()
+        {
+            Email = "dev@example.com",
+            Password = password,
+            DisplayName = "Dev",
+            TeamName = "Example"
+        };
+
+    private static List<ValidationResult> Validate(RegisterHookUserRequest request)
+    {
+        var results = new List<ValidationResult>();
+        Validator.TryValidateObject(request, new ValidationContext(request), results, true);
+        return results;
+    }
 
     private sealed class TestHttpClientFactory : IHttpClientFactory
     {
