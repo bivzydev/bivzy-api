@@ -53,9 +53,9 @@ will be lost when the container restarts or redeploys.
 - `/api/hooks/billing/*` starts/cancels Razorpay subscriptions and reads
   entitlements. The Razorpay webhook signature is verified before processing.
 
-Free history keeps the latest 50 events in process memory and expires 24 hours
-after the hook's last incoming request. Pro request bodies are persisted as
-bytes so the original payload can be replayed without text re-encoding.
+Free history keeps the latest 50 events in the Hooks database and expires 24
+hours after the hook's last incoming request. Pro request bodies are persisted
+as bytes so the original payload can be replayed without text re-encoding.
 
 ## Production configuration
 

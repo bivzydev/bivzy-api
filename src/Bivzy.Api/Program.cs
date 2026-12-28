@@ -9,10 +9,14 @@ using Bivzy.Api.Features.Webhooks.Models;
 using Bivzy.Api.Features.Webhooks.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,6 +42,41 @@ builder.Services.AddDataProtection()
 builder.Services.AddOpenApi();
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("capture", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy("auth", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy("write", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
+builder.Services.AddSingleton<DatabaseHealthCheck>();
+builder.Services.AddHealthChecks()
+    .AddCheck("self", () => HealthCheckResult.Healthy())
+    .AddCheck<DatabaseHealthCheck>("databases");
 builder.Services.AddCors(options =>
     options.AddPolicy("BivzyClients", policy =>
         policy.WithOrigins("https://hooks.bivzy.com", "https://invoice.bivzy.com", "http://localhost:4200")
@@ -130,6 +169,7 @@ app.UseStatusCodePages();
 app.UseForwardedHeaders();
 app.UseHttpsRedirection();
 app.UseCors("BivzyClients");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -159,5 +199,36 @@ app.MapSellerProfileEndpoints();
 app.MapWebhookEndpoints();
 app.MapHookAccountEndpoints();
 app.MapHub<WebhookHub>("/hubs/webhooks");
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = check => check.Name == "self"
+});
+app.MapHealthChecks("/health/ready");
 
 app.Run();
+
+public sealed class DatabaseHealthCheck(IServiceProvider serviceProvider) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var scope = serviceProvider.CreateAsyncScope();
+            var invoiceDb = scope.ServiceProvider.GetRequiredService<InvoiceDbContext>();
+            var hooksDb = scope.ServiceProvider.GetRequiredService<HooksDbContext>();
+            if (!await invoiceDb.Database.CanConnectAsync(cancellationToken) ||
+                !await hooksDb.Database.CanConnectAsync(cancellationToken))
+            {
+                return HealthCheckResult.Unhealthy("One or more databases are unavailable.");
+            }
+
+            return HealthCheckResult.Healthy();
+        }
+        catch (Exception exception)
+        {
+            return HealthCheckResult.Unhealthy("Database health check failed.", exception);
+        }
+    }
+}

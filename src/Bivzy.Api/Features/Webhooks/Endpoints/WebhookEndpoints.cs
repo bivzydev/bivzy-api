@@ -20,6 +20,7 @@ public static class WebhookEndpoints
     {
         app.MapMethods("/catch/{hookId}", CaptureMethods, CaptureAsync)
             .AllowAnonymous()
+            .RequireRateLimiting("capture")
             .WithTags("Webhooks")
             .WithName("CaptureWebhook")
             .WithSummary("Capture an incoming webhook request")
@@ -29,6 +30,7 @@ public static class WebhookEndpoints
 
         app.MapGet("/api/hooks/{hookId}/events", GetEventsAsync)
             .AllowAnonymous()
+            .RequireRateLimiting("capture")
             .WithTags("Webhooks")
             .WithName("GetWebhookEvents")
             .WithSummary("Get captured events for a free or Pro hook")
@@ -38,6 +40,7 @@ public static class WebhookEndpoints
 
         app.MapDelete("/api/hooks/{hookId}/events", ClearEventsAsync)
             .AllowAnonymous()
+            .RequireRateLimiting("write")
             .WithTags("Webhooks")
             .WithName("ClearWebhookEvents")
             .WithSummary("Clear captured events for a free or Pro hook")
@@ -121,6 +124,7 @@ public static class WebhookEndpoints
                     hook.Id, hook.Slug, $"{apiBase.TrimEnd('/')}/catch/{hook.Slug}", hook.CreatedAt);
                 return TypedResults.Created($"/api/pro/hooks/{hook.Id}", response);
             })
+            .RequireRateLimiting("write")
             .WithName("CreateManagedHook")
             .WithSummary("Create a permanent custom webhook URL")
             .ProducesValidationProblem()
@@ -151,6 +155,7 @@ public static class WebhookEndpoints
                 await dbContext.SaveChangesAsync(cancellationToken);
                 return TypedResults.NoContent();
             })
+            .RequireRateLimiting("write")
             .WithName("DeleteManagedHook")
             .WithSummary("Delete a permanent hook and its history");
 
@@ -335,6 +340,7 @@ public static class WebhookEndpoints
                 await dbContext.SaveChangesAsync(cancellationToken);
                 return TypedResults.Ok(created);
             })
+            .RequireRateLimiting("write")
             .WithName("CreateHookSubscription")
             .WithSummary("Start a Razorpay Pro subscription");
 
@@ -373,6 +379,7 @@ public static class WebhookEndpoints
                 await dbContext.SaveChangesAsync(cancellationToken);
                 return TypedResults.NoContent();
             })
+            .RequireRateLimiting("write")
             .WithName("CancelHookSubscription")
             .WithSummary("Cancel the team’s Razorpay subscription at the end of its billing cycle");
 

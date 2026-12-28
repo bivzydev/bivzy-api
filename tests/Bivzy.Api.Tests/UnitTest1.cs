@@ -174,6 +174,47 @@ public class WebhookStoreTests
     }
 
     [Fact]
+    public async Task FreeHookEventsPersistInTheDatabaseAndRespectTheLimit()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<HooksDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new HooksDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync();
+        var service = new WebhookCaptureService(dbContext, new WebhookStore());
+
+        for (var index = 0; index < 55; index++)
+        {
+            await service.CaptureAsync(CreateEvent(index), default);
+        }
+
+        var events = await service.GetEventsAsync("hook-a", 0, 50, null, default);
+        Assert.Equal(50, events.Count);
+        Assert.Equal("event-54", events[0].Body);
+        Assert.Equal("event-5", events[49].Body);
+        Assert.Equal(50, await dbContext.FreeEvents.CountAsync());
+    }
+
+    [Fact]
+    public async Task FreeHookEventsExpireAfterTwentyFourHours()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<HooksDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new HooksDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync();
+        var service = new WebhookCaptureService(dbContext, new WebhookStore());
+        var now = DateTimeOffset.UtcNow;
+
+        await service.CaptureAsync(CreateEvent(1, "old", now.AddHours(-25)), default);
+        await service.CaptureAsync(CreateEvent(2, "recent", now.AddHours(-23)), default);
+
+        Assert.Equal(1, await service.RemoveExpiredFreeHooksAsync(now.AddHours(-24), default));
+        Assert.Empty(await service.GetEventsAsync("old", 0, 50, null, default));
+        Assert.Single(await service.GetEventsAsync("recent", 0, 50, null, default));
+    }
+
+    [Fact]
     public async Task ProAccessRequiresAnActiveOrUnexpiredSubscription()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

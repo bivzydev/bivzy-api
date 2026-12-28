@@ -16,7 +16,7 @@ partial class HooksDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223104846_HooksInitialCreate";
+    public override string LastMigrationId => "20261228120829_PersistFreeWebhookEvents";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,54 @@ partial class HooksDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("Bivzy.Api.Features.Webhooks.Models.FreeWebhookEvent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<byte[]>("Body")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("HeadersJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("HookId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Method")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Path")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("QueryString")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("ReceivedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("RemoteIpAddress")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HookId", "ReceivedAt");
+
+                b.ToTable("FreeEvents");
+            });
 
         modelBuilder.Entity("Bivzy.Api.Features.Webhooks.Models.HookInvitation", b =>
             {
