@@ -16,6 +16,7 @@ RUN dotnet publish src/Bivzy.Api/Bivzy.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
+RUN mkdir -p /app/App_Data
 
 ENV ASPNETCORE_URLS=http://+:10000
 EXPOSE 10000

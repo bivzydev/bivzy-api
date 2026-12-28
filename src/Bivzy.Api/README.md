@@ -33,6 +33,11 @@ Invoice data currently uses the SQLite `ConnectionStrings:Invoices` database
 (`App_Data/bivzy.db`). Production must place that file on persistent storage
 with backups; this SQLite deployment is intended for a single API instance.
 
+On Render, create a persistent disk and mount it at `/app/App_Data`. This
+directory contains both the Invoice SQLite database and the ASP.NET Core Data
+Protection keys. Without this disk, invoice data and authentication cookies
+will be lost when the container restarts or redeploys.
+
 ## Hooks API
 
 - `GET|POST|PUT|PATCH|DELETE /catch/{hookId}` captures up to 1 MiB per request.
