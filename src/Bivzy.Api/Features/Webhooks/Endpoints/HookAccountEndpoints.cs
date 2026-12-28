@@ -26,6 +26,7 @@ public static class HookAccountEndpoints
                     ? TypedResults.Conflict("An account with this email already exists.")
                     : TypedResults.Created("/api/hooks/auth/me", result);
             })
+            .RequireRateLimiting("auth")
             .WithName("RegisterHookUser")
             .WithSummary("Create a Bivzy Hooks account and team")
             .ProducesValidationProblem();
@@ -38,6 +39,7 @@ public static class HookAccountEndpoints
                 var result = await service.SignInAsync(request, cancellationToken);
                 return result is null ? TypedResults.Unauthorized() : TypedResults.Ok(result);
             })
+            .RequireRateLimiting("auth")
             .WithName("SignInHookUser")
             .WithSummary("Sign in to a Bivzy Hooks account")
             .ProducesValidationProblem();
@@ -97,6 +99,7 @@ public static class HookAccountEndpoints
 
                 return TypedResults.NoContent();
             })
+            .RequireRateLimiting("write")
             .RequireAuthorization()
             .WithName("SignOutHookUser")
             .WithSummary("Revoke the current session");
@@ -176,6 +179,7 @@ public static class HookAccountEndpoints
                 var invitationUrl = $"{frontend.TrimEnd('/')}/?invite={Uri.EscapeDataString(token)}";
                 return TypedResults.Ok(new HookInvitationResponse(invitationUrl, expiresAt));
             })
+            .RequireRateLimiting("write")
             .WithName("CreateHookInvitation")
             .WithSummary("Create a seven-day team invitation link")
             .ProducesValidationProblem();
@@ -226,6 +230,7 @@ public static class HookAccountEndpoints
                 await dbContext.SaveChangesAsync(cancellationToken);
                 return TypedResults.Ok<object>(new { teamId = invitation.TeamId, joined = true });
             })
+            .RequireRateLimiting("write")
             .WithName("AcceptHookInvitation")
             .WithSummary("Accept a team invitation");
 
