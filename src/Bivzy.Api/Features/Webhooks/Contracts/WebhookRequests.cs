@@ -5,26 +5,37 @@ namespace Bivzy.Api.Features.Webhooks.Contracts;
 /// <summary>Credentials and display name for a new Bivzy Hooks account.</summary>
 public sealed record RegisterHookUserRequest
 {
-    [Required, EmailAddress, MaxLength(256)]
+    [Required(ErrorMessage = "Enter your email address."),
+     EmailAddress(ErrorMessage = "Enter a valid email address."),
+     MaxLength(256, ErrorMessage = "Use 256 characters or fewer.")]
     public required string Email { get; init; }
 
-    [Required, MinLength(12), MaxLength(128)]
+    [Required(ErrorMessage = "Enter your password."),
+     MinLength(12, ErrorMessage = "Password must be at least 12 characters long."),
+     MaxLength(128, ErrorMessage = "Password must be 128 characters or fewer."),
+     RegularExpression(@"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{12,128}$",
+         ErrorMessage = "Password must include uppercase and lowercase letters, a number, and a special character.")]
     public required string Password { get; init; }
 
-    [Required, MaxLength(100)]
+    [Required(ErrorMessage = "Enter your name."),
+     MaxLength(100, ErrorMessage = "Use 100 characters or fewer.")]
     public required string DisplayName { get; init; }
 
-    [Required, MaxLength(100)]
+    [Required(ErrorMessage = "Enter your team name."),
+     MaxLength(100, ErrorMessage = "Use 100 characters or fewer.")]
     public required string TeamName { get; init; }
 }
 
 /// <summary>Credentials used to sign in to Bivzy Hooks.</summary>
 public sealed record SignInHookUserRequest
 {
-    [Required, EmailAddress, MaxLength(256)]
+    [Required(ErrorMessage = "Enter your email address."),
+     EmailAddress(ErrorMessage = "Enter a valid email address."),
+     MaxLength(256, ErrorMessage = "Use 256 characters or fewer.")]
     public required string Email { get; init; }
 
-    [Required, MaxLength(128)]
+    [Required(ErrorMessage = "Enter your password."),
+     MaxLength(128, ErrorMessage = "Password must be 128 characters or fewer.")]
     public required string Password { get; init; }
 }
 

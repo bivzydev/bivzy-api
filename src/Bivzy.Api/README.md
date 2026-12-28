@@ -68,7 +68,7 @@ Set Razorpay values in the deployment secret store:
 - `Razorpay__WebhookSecret`
 
 Configure the Razorpay webhook URL as
-`https://api.bivzy.com/api/hooks/billing/razorpay-webhook`. The API applies
+`https://bivzy-api.onrender.com/api/hooks/billing/razorpay-webhook`. The API applies
 EF Core PostgreSQL migrations on startup. Do not expose the API until the
 PostgreSQL database, HTTPS, CORS origins, secret values, backups, monitoring,
 and rate limiting are configured for production.
