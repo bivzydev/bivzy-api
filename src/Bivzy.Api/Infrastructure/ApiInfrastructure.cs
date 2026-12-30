@@ -191,15 +191,16 @@ public static class ApiInfrastructure
         builder.Services.Configure<RazorpayOptions>(builder.Configuration.GetSection("Razorpay"));
         if (!builder.Environment.IsDevelopment())
         {
+            var freeLaunchEnabled = HooksLaunchOptions.IsFreeLaunchEnabled(builder.Configuration);
             builder.Services.AddOptions<RazorpayOptions>()
                 .Bind(builder.Configuration.GetSection("Razorpay"))
                 .Validate(
-                    options =>
-                        !string.IsNullOrWhiteSpace(options.KeyId) &&
-                        !string.IsNullOrWhiteSpace(options.KeySecret) &&
-                        !string.IsNullOrWhiteSpace(options.PlanId) &&
-                        !string.IsNullOrWhiteSpace(options.WebhookSecret),
-                    "Razorpay billing configuration is incomplete.")
+                    options => freeLaunchEnabled ||
+                        (!string.IsNullOrWhiteSpace(options.KeyId) &&
+                         !string.IsNullOrWhiteSpace(options.KeySecret) &&
+                         !string.IsNullOrWhiteSpace(options.PlanId) &&
+                         !string.IsNullOrWhiteSpace(options.WebhookSecret)),
+                    "Razorpay billing configuration is required when the free launch is disabled.")
                 .ValidateOnStart();
         }
         builder.Services.AddScoped<RazorpayBillingService>();

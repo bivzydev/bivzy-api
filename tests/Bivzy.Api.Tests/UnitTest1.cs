@@ -10,6 +10,9 @@ using Microsoft.Extensions.Options;
 using Bivzy.Api.Features.Webhooks.Contracts;
 using Bivzy.Api.Features.Webhooks.Data;
 using Bivzy.Api.Features.Webhooks.Endpoints;
+using Bivzy.Api.Infrastructure;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using System.ComponentModel.DataAnnotations;
 
 namespace Bivzy.Api.Tests;
@@ -23,6 +26,24 @@ public class WebhookStoreTests
         Assert.True(WebhookEndpoints.IsSensitiveHeader("X-Signature"));
         Assert.True(WebhookEndpoints.IsSensitiveHeader("Cookie"));
         Assert.False(WebhookEndpoints.IsSensitiveHeader("Content-Type"));
+    }
+
+    [Fact]
+    public async Task ProductionFreeLaunchDoesNotRequireRazorpaySecretsAtStartup()
+    {
+        await using var app = CreateOptionsValidationApp(freeLaunchEnabled: true);
+
+        await app.StartAsync();
+        await app.StopAsync();
+    }
+
+    [Fact]
+    public async Task ProductionPaidModeRequiresRazorpaySecretsAtStartup()
+    {
+        await using var app = CreateOptionsValidationApp(freeLaunchEnabled: false);
+
+        await Assert.ThrowsAsync<OptionsValidationException>(
+            () => app.StartAsync());
     }
 
     [Fact]
@@ -268,7 +289,7 @@ public class WebhookStoreTests
         var access = new HookAccessService(
             dbContext,
             TimeProvider.System,
-            new ConfigurationBuilder().Build());
+            PaidModeConfiguration());
 
         Assert.NotNull(await access.GetAdministratorTeamAsync(ownerId, team.Id, default));
         Assert.Null(await access.GetAdministratorTeamAsync(memberId, team.Id, default));
@@ -303,7 +324,7 @@ public class WebhookStoreTests
         var access = new HookAccessService(
             dbContext,
             TimeProvider.System,
-            new ConfigurationBuilder().Build());
+            PaidModeConfiguration());
 
         Assert.True(await access.HasActiveProAsync(teamId, default));
         var subscription = await dbContext.Subscriptions.SingleAsync();
@@ -380,6 +401,45 @@ public class WebhookStoreTests
             DisplayName = "Dev",
             TeamName = "Example"
         };
+
+    private static IConfiguration PaidModeConfiguration() =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Hooks:FreeLaunchEnabled"] = "false"
+            })
+            .Build();
+
+    private static WebApplication CreateOptionsValidationApp(bool freeLaunchEnabled)
+    {
+        var dataDirectory = Path.Combine(
+            Path.GetTempPath(),
+            "bivzy-options-tests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dataDirectory);
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = [],
+            EnvironmentName = "Production",
+            ContentRootPath = dataDirectory
+        });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Invoices"] =
+                "Data Source=" + Path.Combine(dataDirectory, "invoice.db"),
+            ["ConnectionStrings:Hooks"] =
+                "Host=localhost;Database=hooks;Username=test;Password=test",
+            ["DataProtection:KeysPath"] = Path.Combine(dataDirectory, "keys"),
+            ["Hooks:FreeLaunchEnabled"] = freeLaunchEnabled ? "true" : "false",
+            ["Razorpay:KeyId"] = string.Empty,
+            ["Razorpay:KeySecret"] = string.Empty,
+            ["Razorpay:PlanId"] = string.Empty,
+            ["Razorpay:WebhookSecret"] = string.Empty
+        });
+        builder.AddBivzyInfrastructure();
+        return builder.Build();
+    }
 
     private static List<ValidationResult> Validate(RegisterHookUserRequest request)
     {
