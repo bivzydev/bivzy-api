@@ -9,8 +9,7 @@ public sealed class HookAccessService(
     TimeProvider timeProvider,
     IConfiguration configuration)
 {
-    public bool FreeLaunchEnabled =>
-        bool.TryParse(configuration["Hooks:FreeLaunchEnabled"], out var enabled) && enabled;
+    public bool FreeLaunchEnabled => HooksLaunchOptions.IsFreeLaunchEnabled(configuration);
 
     public Task<HookTeam?> GetMemberTeamAsync(Guid userId, Guid teamId, CancellationToken cancellationToken) =>
         dbContext.TeamMembers.AsNoTracking()

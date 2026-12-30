@@ -172,10 +172,13 @@ public sealed class EndpointIntegrationTests
         Assert.True(subscription.ProEnabled);
         Assert.True(subscription.FreeLaunchEnabled);
 
+        var hookSlug = "launch-" + Guid.NewGuid().ToString("N");
         var createHook = await client.PostAsJsonAsync(
             $"/api/pro/hooks?teamId={session.TeamId}",
-            new { slug = "launch-hook" });
-        Assert.Equal(HttpStatusCode.Created, createHook.StatusCode);
+            new { slug = hookSlug });
+        Assert.True(
+            createHook.StatusCode == HttpStatusCode.Created,
+            await createHook.Content.ReadAsStringAsync());
 
         var createInvitation = await client.PostAsJsonAsync(
             $"/api/hooks/teams/{session.TeamId}/invitations",
