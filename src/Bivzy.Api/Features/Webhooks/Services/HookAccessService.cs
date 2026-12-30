@@ -4,8 +4,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Bivzy.Api.Features.Webhooks.Services;
 
-public sealed class HookAccessService(HooksDbContext dbContext, TimeProvider timeProvider)
+public sealed class HookAccessService(
+    HooksDbContext dbContext,
+    TimeProvider timeProvider,
+    IConfiguration configuration)
 {
+    public bool FreeLaunchEnabled =>
+        bool.TryParse(configuration["Hooks:FreeLaunchEnabled"], out var enabled) && enabled;
+
     public Task<HookTeam?> GetMemberTeamAsync(Guid userId, Guid teamId, CancellationToken cancellationToken) =>
         dbContext.TeamMembers.AsNoTracking()
             .Where(member => member.UserId == userId && member.TeamId == teamId)
@@ -23,6 +29,11 @@ public sealed class HookAccessService(HooksDbContext dbContext, TimeProvider tim
 
     public async Task<bool> HasActiveProAsync(Guid teamId, CancellationToken cancellationToken)
     {
+        if (FreeLaunchEnabled)
+        {
+            return true;
+        }
+
         var subscription = await dbContext.Subscriptions.AsNoTracking()
             .SingleOrDefaultAsync(item => item.TeamId == teamId, cancellationToken);
         return subscription is not null &&
