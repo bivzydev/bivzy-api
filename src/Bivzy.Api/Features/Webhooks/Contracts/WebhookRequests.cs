@@ -68,7 +68,10 @@ public sealed record CreateHookInvitationRequest
 }
 
 /// <summary>Invitation link and its expiration time.</summary>
-public sealed record HookInvitationResponse(string InvitationUrl, DateTimeOffset ExpiresAt);
+public sealed record HookInvitationResponse(Guid Id, string InvitationUrl, DateTimeOffset ExpiresAt);
+
+/// <summary>Pending team invitation summary.</summary>
+public sealed record HookInvitationSummaryResponse(Guid Id, string Email, DateTimeOffset ExpiresAt);
 
 /// <summary>Invitation token used to join a team.</summary>
 public sealed record AcceptHookInvitationRequest
@@ -90,7 +93,8 @@ public sealed record HookSubscriptionResponse(string SubscriptionId, string Chec
 public sealed record HookSubscriptionStatusResponse(
     string Status,
     bool ProEnabled,
-    DateTimeOffset? CurrentPeriodEndsAt);
+    DateTimeOffset? CurrentPeriodEndsAt,
+    bool FreeLaunchEnabled);
 
 /// <summary>Captured event details with the original request body preserved as Base64.</summary>
 public sealed record WebhookEventResponse(

@@ -273,6 +273,13 @@ public static class WebhookEndpoints
 
     private static void MapBillingEndpoints(WebApplication app)
     {
+        app.MapGet("/api/hooks/launch-status", (HookAccessService access) =>
+                TypedResults.Ok(new { freeLaunchEnabled = access.FreeLaunchEnabled }))
+            .AllowAnonymous()
+            .WithTags("Hooks Billing")
+            .WithName("GetHooksLaunchStatus")
+            .WithSummary("Get whether Hooks features are free during the launch offer");
+
         var billing = app.MapGroup("/api/hooks/billing").RequireAuthorization().WithTags("Hooks Billing");
 
         billing.MapGet("/subscription", async Task<Results<Ok<HookSubscriptionStatusResponse>, NotFound>> (
@@ -294,7 +301,8 @@ public static class WebhookEndpoints
                 return TypedResults.Ok(new HookSubscriptionStatusResponse(
                     subscription?.Status ?? "free",
                     proEnabled,
-                    subscription?.CurrentPeriodEndsAt));
+                    subscription?.CurrentPeriodEndsAt,
+                    access.FreeLaunchEnabled));
             })
             .WithName("GetHookSubscription")
             .WithSummary("Get a team's current Pro subscription status");
@@ -312,6 +320,14 @@ public static class WebhookEndpoints
                         await access.GetAdministratorTeamAsync(userId, teamId, cancellationToken) is null)
                 {
                     return TypedResults.NotFound();
+                }
+
+                if (access.FreeLaunchEnabled)
+                {
+                    return TypedResults.Conflict(new
+                    {
+                        error = "Checkout is disabled while Hooks features are free during launch."
+                    });
                 }
 
                 var existing = await dbContext.Subscriptions

@@ -5,6 +5,7 @@ using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Bivzy.Api.Features.Webhooks.Contracts;
 using Bivzy.Api.Features.Webhooks.Data;
@@ -264,7 +265,10 @@ public class WebhookStoreTests
             new HookTeamMember { TeamId = team.Id, UserId = ownerId, Role = "Owner", JoinedAt = DateTimeOffset.UtcNow },
             new HookTeamMember { TeamId = team.Id, UserId = memberId, Role = "Member", JoinedAt = DateTimeOffset.UtcNow });
         await dbContext.SaveChangesAsync();
-        var access = new HookAccessService(dbContext, TimeProvider.System);
+        var access = new HookAccessService(
+            dbContext,
+            TimeProvider.System,
+            new ConfigurationBuilder().Build());
 
         Assert.NotNull(await access.GetAdministratorTeamAsync(ownerId, team.Id, default));
         Assert.Null(await access.GetAdministratorTeamAsync(memberId, team.Id, default));
@@ -296,7 +300,10 @@ public class WebhookStoreTests
             UpdatedAt = DateTimeOffset.UtcNow
         });
         await dbContext.SaveChangesAsync();
-        var access = new HookAccessService(dbContext, TimeProvider.System);
+        var access = new HookAccessService(
+            dbContext,
+            TimeProvider.System,
+            new ConfigurationBuilder().Build());
 
         Assert.True(await access.HasActiveProAsync(teamId, default));
         var subscription = await dbContext.Subscriptions.SingleAsync();

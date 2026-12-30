@@ -130,6 +130,83 @@ public static class HookAccountEndpoints
             .WithName("GetHookTeamMembers")
             .WithSummary("List members of a team");
 
+        teams.MapGet("/{teamId:guid}/invitations", async Task<Results<Ok<IReadOnlyList<HookInvitationSummaryResponse>>, NotFound>> (
+                Guid teamId,
+                ClaimsPrincipal principal,
+                HooksDbContext dbContext,
+                HookAccessService access,
+                TimeProvider timeProvider,
+                CancellationToken cancellationToken) =>
+            {
+                if (!TryGetUserId(principal, out var userId) ||
+                    await access.GetAdministratorTeamAsync(userId, teamId, cancellationToken) is null ||
+                    !await access.HasActiveProAsync(teamId, cancellationToken))
+                {
+                    return TypedResults.NotFound();
+                }
+
+                var now = timeProvider.GetUtcNow();
+                var query = dbContext.Invitations.AsNoTracking()
+                    .Where(invitation =>
+                        invitation.TeamId == teamId &&
+                        invitation.AcceptedAt == null);
+                HookInvitation[] pendingInvitations;
+                if (dbContext.Database.IsSqlite())
+                {
+                    pendingInvitations = (await query.ToArrayAsync(cancellationToken))
+                        .Where(invitation => invitation.ExpiresAt > now)
+                        .OrderBy(invitation => invitation.ExpiresAt)
+                        .ToArray();
+                }
+                else
+                {
+                    pendingInvitations = await query
+                        .Where(invitation => invitation.ExpiresAt > now)
+                        .OrderBy(invitation => invitation.ExpiresAt)
+                        .ToArrayAsync(cancellationToken);
+                }
+                var invitations = pendingInvitations
+                    .Select(invitation => new HookInvitationSummaryResponse(
+                        invitation.Id, invitation.Email, invitation.ExpiresAt))
+                    .ToArray();
+                return TypedResults.Ok<IReadOnlyList<HookInvitationSummaryResponse>>(invitations);
+            })
+            .WithName("GetHookTeamInvitations")
+            .WithSummary("List pending invitations for a Pro team");
+
+        teams.MapDelete("/{teamId:guid}/invitations/{invitationId:guid}", async Task<Results<NoContent, NotFound>> (
+                Guid teamId,
+                Guid invitationId,
+                ClaimsPrincipal principal,
+                HooksDbContext dbContext,
+                HookAccessService access,
+                CancellationToken cancellationToken) =>
+            {
+                if (!TryGetUserId(principal, out var userId) ||
+                    await access.GetAdministratorTeamAsync(userId, teamId, cancellationToken) is null ||
+                    !await access.HasActiveProAsync(teamId, cancellationToken))
+                {
+                    return TypedResults.NotFound();
+                }
+
+                var invitation = await dbContext.Invitations.SingleOrDefaultAsync(
+                    item => item.Id == invitationId &&
+                            item.TeamId == teamId &&
+                            item.AcceptedAt == null,
+                    cancellationToken);
+                if (invitation is null)
+                {
+                    return TypedResults.NotFound();
+                }
+
+                dbContext.Invitations.Remove(invitation);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                return TypedResults.NoContent();
+            })
+            .RequireRateLimiting("write")
+            .WithName("RevokeHookTeamInvitation")
+            .WithSummary("Revoke a pending team invitation");
+
         teams.MapPost("/{teamId:guid}/invitations", async Task<Results<Ok<HookInvitationResponse>, NotFound, Conflict<string>>> (
                 Guid teamId,
                 CreateHookInvitationRequest request,
@@ -164,10 +241,11 @@ public static class HookAccountEndpoints
                 }
 
                 var token = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+                var invitationId = Guid.NewGuid();
                 var expiresAt = timeProvider.GetUtcNow().AddDays(7);
                 dbContext.Invitations.Add(new HookInvitation
                 {
-                    Id = Guid.NewGuid(),
+                    Id = invitationId,
                     TeamId = teamId,
                     Email = email,
                     TokenHash = HashToken(token),
@@ -177,7 +255,7 @@ public static class HookAccountEndpoints
 
                 var frontend = configuration["Hooks:FrontendUrl"] ?? "https://hooks.bivzy.com";
                 var invitationUrl = $"{frontend.TrimEnd('/')}/?invite={Uri.EscapeDataString(token)}";
-                return TypedResults.Ok(new HookInvitationResponse(invitationUrl, expiresAt));
+                return TypedResults.Ok(new HookInvitationResponse(invitationId, invitationUrl, expiresAt));
             })
             .RequireRateLimiting("write")
             .WithName("CreateHookInvitation")

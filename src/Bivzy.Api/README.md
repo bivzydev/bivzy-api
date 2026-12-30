@@ -60,7 +60,16 @@ as bytes so the original payload can be replayed without text re-encoding.
 ## Production configuration
 
 Non-development startup requires `ConnectionStrings__Hooks` for PostgreSQL.
-Set Razorpay values in the deployment secret store:
+`Hooks:FreeLaunchEnabled` defaults to `true`. During the launch offer, all
+authenticated teams receive Pro feature access without checkout, and the API
+rejects new subscription checkout requests. The anonymous
+`/api/hooks/launch-status` endpoint supplies the mode to the frontend.
+
+To switch to paid access, set `Hooks__FreeLaunchEnabled=false` and restart the
+API. This does not cancel existing subscriptions. Configure Razorpay values in
+the deployment secret store before enabling paid checkout. Keep those
+credentials configured during the free launch if existing paid subscriptions
+need cancellation or webhook updates:
 
 - `Razorpay__KeyId`
 - `Razorpay__KeySecret`
@@ -74,5 +83,5 @@ PostgreSQL database, HTTPS, CORS origins, secret values, backups, monitoring,
 and rate limiting are configured for production.
 
 The frontend's browser replay targets loopback only and requires the local
-receiver to allow CORS. Captured auth/signature headers are excluded unless
-the user explicitly opts in; cookies are never replayed.
+receiver to allow CORS. Authorization, signature, and cookie headers are never
+stored, exported, or replayed.
